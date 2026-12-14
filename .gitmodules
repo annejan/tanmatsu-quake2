@@ -1,0 +1,3 @@
+[submodule "components/quake2/esp32-quake2"]
+	path = components/quake2/esp32-quake2
+	url = https://github.com/alexkid77/ESP32_QUAKE2.git

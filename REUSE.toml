@@ -1,0 +1,117 @@
+version = 1
+
+# Quake II for Tanmatsu: the engine is id Software's Quake II, under the GPL
+# version 2 or later, with alexkid77's changes for the ESP32-P4 under the
+# GPL version 2. The port is under the GPL version 2 or later, and the app as
+# a whole under the GPL version 2. The root LICENSE file explains this and
+# has the text.
+# Source files carry their own SPDX headers; this file covers the rest.
+#
+# When more than one entry matches a file, the last one counts. So the
+# entries go from the whole to the part.
+
+# The app, its build glue and its metadata.
+[[annotations]]
+path = [
+    "main/**",
+    "metadata/**",
+    "components/quake2/**",
+    "tools/**",
+    "README.md",
+    "REUSE.toml",
+    ".gitmodules",
+    ".github/**",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Anne Jan Brouwer"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# The licence text.
+[[annotations]]
+path = ["LICENSE", "metadata/LICENSE"]
+precedence = "override"
+SPDX-FileCopyrightText = ["1997-2001 Id Software, Inc.", "1989, 1991 Free Software Foundation, Inc.", "2026 Anne Jan Brouwer"]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# The icons are original art, drawn by tools/mkicon.py.
+[[annotations]]
+path = "metadata/icon*.png"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Anne Jan Brouwer"
+SPDX-License-Identifier = "CC0-1.0"
+
+# stb_vorbis, the Ogg Vorbis decoder: https://github.com/nothings/stb
+# The end of the file gives the choice: the MIT licence or the public domain
+# (the Unlicense).
+[[annotations]]
+path = "components/quake2/port/stb_vorbis.c"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 Sean Barrett"
+SPDX-License-Identifier = "MIT OR Unlicense"
+
+# ESP32_QUAKE2, a git submodule: https://github.com/alexkid77/ESP32_QUAKE2
+# id Software's files (quake2generic, from the Quake II source) say the GPL
+# version 2 or later. The repository, with alexkid77's own files that have no
+# licence header (port_esp32.c, other/q_arena.c and more), is under the GPL
+# version 2, as its README and GitHub say: taken here as version 2 only.
+[[annotations]]
+path = "components/quake2/esp32-quake2/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["1997-2001 Id Software, Inc.", "2026 Alejandro Villegas Alonso"]
+SPDX-License-Identifier = "GPL-2.0-only"
+
+# Its platform layer for Espressif's board carries Espressif's Apache
+# licence header. The app does not build it.
+[[annotations]]
+path = "components/quake2/esp32-quake2/main/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["2024 Espressif Systems (Shanghai) PTE LTD", "2026 Alejandro Villegas Alonso"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# Its USB HID helper and the NetBSD usbhid library inside it. The app does
+# not build them.
+[[annotations]]
+path = "components/quake2/esp32-quake2/components/hid_ev/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Jeroen Domburg"
+SPDX-License-Identifier = "Beerware"
+
+[[annotations]]
+path = "components/quake2/esp32-quake2/components/hid_ev/libusbhid/**"
+precedence = "override"
+SPDX-FileCopyrightText = "1999, 2001 Lennart Augustsson"
+SPDX-License-Identifier = "BSD-2-Clause"
+
+# The PIE memcpy and memset: mem_cpy_p4.hpp is BitsForPeople's code, by way
+# of ctag-fh-kiel/esp32p4_memcpy_pie_benchmark, which states no licence. Here
+# as the repository distributes it.
+[[annotations]]
+path = "components/quake2/esp32-quake2/components/p4_memcpy/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["2025 BitsForPeople", "2026 Alejandro Villegas Alonso"]
+SPDX-License-Identifier = "GPL-2.0-only"
+
+# USB HID host for mice and keyboards, from tanmatsu-lara. The sources carry
+# their own SPDX headers.
+[[annotations]]
+path = "components/badge_hid/**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2025 Badge.Team"
+SPDX-License-Identifier = "MIT"
+
+# The build scaffolding comes from Nicolai Electronics' tanmatsu-template,
+# which is CC0-1.0.
+[[annotations]]
+path = [
+    "Makefile",
+    "CMakeLists.txt",
+    "esp_idf_project_configuration.json",
+    "dependencies.lock",
+    ".gitignore",
+    "partition_tables/**",
+    "sdkconfigs/**",
+    "main/idf_component.yml",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["2024 Nicolai Electronics", "2026 Anne Jan Brouwer"]
+SPDX-License-Identifier = "CC0-1.0"
