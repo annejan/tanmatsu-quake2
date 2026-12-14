@@ -16,7 +16,9 @@
 #    wrapped (-Wl,--wrap) to go back to the launcher instead, and
 #    Sys_FindFirst() and the rest are wrapped to list files on the card;
 #  - fopen() and fclose() are wrapped to keep the PAK files open
-#    (port/q2_files.c).
+#    (port/q2_files.c);
+#  - client/snd_mix.c is built from a copy with one fix (below);
+#  - the arena is 15 MB instead of 16 (QUAKE_MEMSIZE, below).
 #
 # port_esp32.c, the engine's video driver and porting glue, is built as it
 # is: it draws 320x240 pictures, which port/display.c scales by 2.
@@ -39,7 +41,7 @@ set(engine_srcs
     client/cl_inv.c client/cl_main.c client/cl_newfx.c client/cl_parse.c
     client/cl_pred.c client/cl_scrn.c client/cl_tent.c client/cl_view.c
     client/console.c client/keys.c client/menu.c client/qmenu.c
-    client/snd_dma.c client/snd_mem.c client/snd_mix.c
+    client/snd_dma.c client/snd_mem.c
     server/sv_ccmds.c server/sv_ents.c server/sv_game.c server/sv_init.c
     server/sv_main.c server/sv_send.c server/sv_user.c server/sv_world.c
     qcommon/cmd.c qcommon/cmodel.c qcommon/common.c qcommon/crc.c
@@ -51,6 +53,30 @@ set(engine_srcs
     port_esp32.c
 )
 list(TRANSFORM engine_srcs PREPEND ${E}/)
+
+# client/snd_mix.c, with the volume of 8-bit sounds fixed. Its
+# S_PaintChannelFrom8() picks the row of the scale table with
+# ch->leftvol >> 11, as in id's 3.19 source; a volume is at most 255, so the
+# row is always 0, which is all zeros. On a PC that C code was not used (the
+# x86 assembly was). id's 3.21 has >> 3, with ZOID's comment: ">>11 didn't
+# make much sense as it would always be zero". Quake II loads every sound as
+# 8 bits (s_loadas8bit 1), so without this the game has no sound effects at
+# all: the badge, build 3, 2026-12-14. The copy is made at configure time,
+# and the build stops when the line is not found, after a submodule update.
+set(snd_mix_src ${E}/client/snd_mix.c)
+set(snd_mix_copy ${CMAKE_CURRENT_BINARY_DIR}/snd_mix.c)
+file(READ ${snd_mix_src} snd_mix_text)
+foreach(side left right)
+    set(old "snd_scaletable[ ch->${side}vol >> 11]")
+    string(FIND "${snd_mix_text}" "${old}" at)
+    if(at EQUAL -1)
+        message(FATAL_ERROR "client/snd_mix.c changed: '${old}' is not there. Check the fix in components/quake2/CMakeLists.txt.")
+    endif()
+    string(REPLACE "${old}" "snd_scaletable[ ch->${side}vol >> 3]" snd_mix_text "${snd_mix_text}")
+endforeach()
+configure_file(${snd_mix_src} ${snd_mix_copy}.in COPYONLY)  # reconfigure when it changes
+file(WRITE ${snd_mix_copy} "${snd_mix_text}")
+list(APPEND engine_srcs ${snd_mix_copy})
 
 # The game itself (baseq2's gamex86.dll on a PC), linked in.
 set(game_srcs
@@ -122,6 +148,15 @@ set_source_files_properties(${engine_srcs} ${game_srcs} PROPERTIES COMPILE_OPTIO
 # The renderer is the hot path: upstream builds it with these flags.
 set_source_files_properties(${ref_soft_srcs} PROPERTIES COMPILE_OPTIONS
     "${old_c};-O3;-funroll-loops;-fno-math-errno;-fno-stack-protector")
+
+# The copy of snd_mix.c includes "client.h" and "snd_loc.h" from its own
+# folder, which is now another one.
+set_property(SOURCE ${snd_mix_copy} APPEND PROPERTY COMPILE_OPTIONS "-iquote${E}/client")
+
+# The engine's arena in PSRAM (other/q_system.c): 15 MB instead of 16. The
+# first level uses 12.5 MB of it; with 16 MB, 1.3 MB of PSRAM was left in
+# play, too little for a music track and its decoder (1 to 1.5 MB).
+set_property(SOURCE ${E}/other/q_system.c APPEND PROPERTY COMPILE_DEFINITIONS "QUAKE_MEMSIZE=(15*1024*1024)")
 
 # stb_vorbis is one large file of someone else's: no warnings either.
 set_source_files_properties(port/stb_vorbis.c PROPERTIES COMPILE_OPTIONS "-w")
