@@ -21,8 +21,10 @@
 #    of this repository, not of the submodule: its code has no licence);
 #  - client/snd_mix.c and qcommon/cmodel.c are built from copies with a
 #    fix each (below);
-#  - Q_MapLoading() is wrapped (port/q2_map.c);
-#  - the arena is 15.5 MB instead of 16 (QUAKE_MEMSIZE, below).
+#  - Q_MapLoading() is wrapped (port/q2_map.c), and FS_LoadFile()
+#    (port/q2_bigfile.c);
+#  - other/q_hunk.c is built from a copy with a larger pool (below);
+#  - the arena is 15 MB instead of 16 (QUAKE_MEMSIZE, below).
 #
 # port_esp32.c, the engine's video driver and porting glue, is built as it
 # is: it draws 320x240 pictures, which port/display.c scales by 2.
@@ -51,7 +53,7 @@ set(engine_srcs
     qcommon/cmd.c qcommon/common.c qcommon/crc.c
     qcommon/cvar.c qcommon/files.c qcommon/md4.c qcommon/net_chan.c
     qcommon/pmove.c
-    other/glob.c other/q_arena.c other/q_hunk.c other/q_system.c
+    other/glob.c other/q_arena.c other/q_system.c
     other/vid_lib.c other/vid_menu.c
     net/net_udp.c
     port_esp32.c
@@ -122,6 +124,26 @@ configure_file(${cmodel_src} ${cmodel_copy}.in COPYONLY)  # reconfigure when it 
 file(WRITE ${cmodel_copy} "${cmodel_text}")
 list(APPEND engine_srcs ${cmodel_copy})
 
+# other/q_hunk.c, the renderer's model memory: a static pool in PSRAM of
+# 7.5 MB instead of 7. A map file goes to its top while it loads
+# (port/q2_bigfile.c), and the world takes Hunk_Begin(4 MB) under it: the
+# largest map file of the game, space.bsp, is 3.1 MB, so 7 MB was 100 KB
+# short. The half MB comes from the arena (QUAKE_MEMSIZE, below).
+# port/q2_bigfile.c gets the same size.
+set(hunk_pool_size "(15*512*1024)")
+set(hunk_src ${E}/other/q_hunk.c)
+set(hunk_copy ${CMAKE_CURRENT_BINARY_DIR}/q_hunk.c)
+file(READ ${hunk_src} hunk_text)
+set(old "#define HUNK_POOL_SIZE (7 * 1024 * 1024)")
+string(FIND "${hunk_text}" "${old}" at)
+if(at EQUAL -1)
+    message(FATAL_ERROR "other/q_hunk.c changed: '${old}' is not there. Check the pool size in components/quake2/CMakeLists.txt.")
+endif()
+string(REPLACE "${old}" "#define HUNK_POOL_SIZE ${hunk_pool_size}  // components/quake2/CMakeLists.txt" hunk_text "${hunk_text}")
+configure_file(${hunk_src} ${hunk_copy}.in COPYONLY)  # reconfigure when it changes
+file(WRITE ${hunk_copy} "${hunk_text}")
+list(APPEND engine_srcs ${hunk_copy})
+
 # The game itself (baseq2's gamex86.dll on a PC), linked in.
 set(game_srcs
     g_ai.c g_chase.c g_cmds.c g_combat.c g_func.c g_items.c g_main.c
@@ -142,7 +164,7 @@ set(port_srcs
     port/display.c
     port/q2_cd.c
     port/q2_files.c
-    port/q2_input.c port/q2_map.c port/q2_memstat.c
+    port/q2_bigfile.c port/q2_input.c port/q2_map.c port/q2_memstat.c
     port/q2_snd.c
     port/q2_sys.c
     port/q2_tanmatsu.c
@@ -197,13 +219,17 @@ set_source_files_properties(${ref_soft_srcs} PROPERTIES COMPILE_OPTIONS
 # folder, which is now another one.
 set_property(SOURCE ${snd_mix_copy} APPEND PROPERTY COMPILE_OPTIONS "-iquote${E}/client")
 set_property(SOURCE ${cmodel_copy} APPEND PROPERTY COMPILE_OPTIONS "-iquote${E}/qcommon")
+set_property(SOURCE ${hunk_copy} APPEND PROPERTY COMPILE_OPTIONS "-iquote${E}/other")
+set_property(SOURCE port/q2_bigfile.c APPEND PROPERTY COMPILE_DEFINITIONS "Q2_HUNK_POOL_SIZE=${hunk_pool_size}")
 
-# The engine's arena in PSRAM (other/q_system.c): 15.5 MB instead of 16.
+# The engine's arena in PSRAM (other/q_system.c): 15 MB instead of 16.
 # The music needs about 400 KB of PSRAM outside the arena (port/cd_ogg.c);
-# with 16 MB, 1.3 MB was left in play. With 15 MB, power2 ran out of arena
-# (the badge, build 6): the half MB that cmodel.c's tables give back
-# (above) goes to the arena.
-set_property(SOURCE ${E}/other/q_system.c APPEND PROPERTY COMPILE_DEFINITIONS "QUAKE_MEMSIZE=(31*512*1024)")
+# with 16 MB, 1.3 MB was left in play. With 15 MB power2 ran out of arena
+# (the badge, build 6), when the map files of 3 MB still went to the arena;
+# they go to the hunk pool now (port/q2_bigfile.c). Build 7, with 15.5 MB:
+# at least 1966 KB of the arena free in play, on base1. Half a MB of it
+# went to the hunk pool (above).
+set_property(SOURCE ${E}/other/q_system.c APPEND PROPERTY COMPILE_DEFINITIONS "QUAKE_MEMSIZE=(15*1024*1024)")
 
 # stb_vorbis is one large file of someone else's: no warnings either.
 set_source_files_properties(port/stb_vorbis.c PROPERTIES COMPILE_OPTIONS "-w")
@@ -217,7 +243,8 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=Sys_FindClose"
     "-Wl,--wrap=fopen"
     "-Wl,--wrap=fclose"
-    "-Wl,--wrap=Q_MapLoading")
+    "-Wl,--wrap=Q_MapLoading"
+    "-Wl,--wrap=FS_LoadFile")
 
 if(NOT Q_RELEASE)
     # port/crashlog.c keeps the registers of a crash for the next run.
