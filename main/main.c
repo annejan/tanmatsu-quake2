@@ -26,6 +26,27 @@
 
 static char const TAG[] = "main";
 
+// The games on the card, in the order of the list on the panel. Quake II
+// reads its PAK files by name, from baseq2/ and from the folder of a
+// mission pack. The game code of each is in the binary (port/q2_game.c).
+enum {
+    GAME_QUAKE2,
+    GAME_XATRIX,
+    GAME_ROGUE,
+    GAME_COUNT,
+};
+
+typedef struct {
+    const char* title;
+    const char* dir;  // the folder in Q_DATA_DIR, and the engine's "game"
+} game_t;
+
+static const game_t games[GAME_COUNT] = {
+    [GAME_QUAKE2] = {"Quake II", "baseq2"},
+    [GAME_XATRIX] = {"The Reckoning", "xatrix"},
+    [GAME_ROGUE]  = {"Ground Zero", "rogue"},
+};
+
 // Makes a picture as large as the panel, turned the way the panel is, with
 // the title on it. Only used before the engine owns the display.
 static bool screen_begin(pax_buf_t* fb, size_t* h_res, size_t* v_res) {
@@ -126,6 +147,113 @@ static bool file_exists(const char* path) {
     return stat(path, &st) == 0 && !S_ISDIR(st.st_mode);
 }
 
+#ifndef Q_RELEASE
+// An unattended run: Q_DATA_DIR "/autorun.txt" has on line 1 the game folder
+// (baseq2, xatrix or rogue) and more words for the engine's command line
+// ("rogue +map base1"), on line 2 the seconds of play. The file is renamed
+// to autorun-done.txt before the run, so a crash cannot start it again.
+// After the port-game skill's tanmatsu `unattended.md`.
+static bool autorun_read(char* what, size_t size, unsigned* seconds) {
+    FILE* f = fopen(Q_DATA_DIR "/autorun.txt", "r");
+    if (f == NULL) {
+        return false;
+    }
+    char line[32] = "";
+    bool ok       = fgets(what, size, f) != NULL;
+    if (ok) {
+        what[strcspn(what, "\r\n")] = '\0';
+    }
+    if (!ok || fgets(line, sizeof(line), f) == NULL || sscanf(line, "%u", seconds) != 1) {
+        *seconds = 0;
+    }
+    fclose(f);
+    remove(Q_DATA_DIR "/autorun-done.txt");
+    rename(Q_DATA_DIR "/autorun.txt", Q_DATA_DIR "/autorun-done.txt");
+    if (ok) {
+        ESP_LOGI(TAG, "AUTORUN start: %s, %u s", what, *seconds);
+    }
+    return ok && what[0] != '\0';
+}
+#endif
+
+// Draws the list of games, with a mark at the one that Enter starts.
+static void show_games(const int* ids, int count, int selected) {
+    pax_buf_t fb    = {0};
+    size_t    h_res = 0, v_res = 0;
+    if (screen_begin(&fb, &h_res, &v_res)) {
+        pax_draw_text(&fb, 0xFFFFFFFF, pax_font_sky_mono, 16, 48, 80, "Which game?");
+        for (int i = 0; i < count; i++) {
+            char line[48];
+            snprintf(line, sizeof(line), "%s %s", i == selected ? ">" : " ", games[ids[i]].title);
+            pax_draw_text(&fb, i == selected ? 0xFFFFFFFF : 0xFF909090, pax_font_sky_mono, 24, 48, 130 + 40 * i, line);
+        }
+        screen_end(&fb, h_res, v_res, "Up and down to choose, Enter to start, Esc to leave");
+    }
+}
+
+// Looks which games are on the card, and fills ids[] with them, in the
+// order of the list. Returns how many. A mission pack needs the full game
+// (pak1.pak) next to it.
+static int find_games(int* ids) {
+    const bool full = file_exists(Q_DATA_DIR "/baseq2/pak1.pak");
+    int        count = 0;
+    ids[count++]     = GAME_QUAKE2;
+    for (int id = GAME_XATRIX; id < GAME_COUNT && full; id++) {
+        char path[96];
+        snprintf(path, sizeof(path), Q_DATA_DIR "/%s/pak0.pak", games[id].dir);
+        if (file_exists(path)) {
+            ids[count++] = id;
+        }
+    }
+    ESP_LOGI(TAG, "%d game(s) on the card", count);
+    return count;
+}
+
+// Lets the player choose one of the games in ids[]. Returns its place in
+// ids[], or -1 when the player wants to leave.
+static int choose_game(const int* ids, int count) {
+    QueueHandle_t queue = NULL;
+    if (bsp_input_get_queue(&queue) != ESP_OK) {
+        return 0;
+    }
+    int selected = 0;
+    show_games(ids, count, selected);
+    // The key that started the app in the launcher is not an answer.
+    vTaskDelay(pdMS_TO_TICKS(300));
+    xQueueReset(queue);
+
+    for (;;) {
+        bsp_input_event_t event;
+        if (xQueueReceive(queue, &event, portMAX_DELAY) != pdTRUE) {
+            continue;
+        }
+        // One key is several events. The navigation events have all the
+        // keys of this menu, and the three space bars each have their own.
+        if (event.type != INPUT_EVENT_TYPE_NAVIGATION || !event.args_navigation.state) {
+            continue;
+        }
+        switch (event.args_navigation.key) {
+            case BSP_INPUT_NAVIGATION_KEY_UP:
+                selected = (selected + count - 1) % count;
+                show_games(ids, count, selected);
+                break;
+            case BSP_INPUT_NAVIGATION_KEY_DOWN:
+                selected = (selected + 1) % count;
+                show_games(ids, count, selected);
+                break;
+            case BSP_INPUT_NAVIGATION_KEY_RETURN:
+            case BSP_INPUT_NAVIGATION_KEY_SPACE_L:
+            case BSP_INPUT_NAVIGATION_KEY_SPACE_M:
+            case BSP_INPUT_NAVIGATION_KEY_SPACE_R:
+                return selected;
+            case BSP_INPUT_NAVIGATION_KEY_ESC:
+                return -1;
+            default:
+                break;
+        }
+    }
+}
+
 void app_main(void) {
     const bool crashed = crashlog_pending();
 #ifdef Q_RELEASE
@@ -204,9 +332,47 @@ void app_main(void) {
         return;
     }
 
+    int ids[GAME_COUNT];
+    const int count  = find_games(ids);
+    int       chosen = 0;
+#ifndef Q_RELEASE
+    char     autorun_what[128];
+    unsigned autorun_seconds = 0;
+    if (autorun_read(autorun_what, sizeof(autorun_what), &autorun_seconds)) {
+        // The game folder, then the words for the engine. The game need not
+        // be on the card: a pack's game code also plays the maps of baseq2.
+        char* rest = strchr(autorun_what, ' ');
+        if (rest != NULL) {
+            *rest++ = '\0';
+        }
+        int game = GAME_QUAKE2;
+        for (int id = 0; id < GAME_COUNT; id++) {
+            if (strcmp(autorun_what, games[id].dir) == 0) {
+                game = id;
+            }
+        }
+        q_tanmatsu_autorun(rest, autorun_seconds);
+        show_screen("Loading...", "AUTORUN");
+        sdlog_flush();
+        q_tanmatsu_start(game == GAME_QUAKE2 ? NULL : games[game].dir, fatal_message);
+        return;
+    }
+#endif
+    if (count > 1) {
+        chosen = choose_game(ids, count);
+        if (chosen < 0) {
+#ifndef Q_RELEASE
+            sdlog_stop();
+#endif
+            bsp_device_restart_to_launcher();
+            return;
+        }
+    }
+
     show_screen("Loading...", "Leave the game with the power button");
+    ESP_LOGI(TAG, "Starting %s", games[ids[chosen]].title);
 #ifndef Q_RELEASE
     sdlog_flush();
 #endif
-    q_tanmatsu_start(NULL, fatal_message);
+    q_tanmatsu_start(ids[chosen] == GAME_QUAKE2 ? NULL : games[ids[chosen]].dir, fatal_message);
 }

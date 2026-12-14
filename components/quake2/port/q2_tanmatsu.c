@@ -57,6 +57,19 @@ static atomic_bool leave_asked;
 static atomic_bool exiting;
 
 #ifndef Q_RELEASE
+// An unattended run (q_tanmatsu_autorun()).
+static char     autorun_args[128];
+static unsigned autorun_seconds;
+static bool     autorun;
+
+void q_tanmatsu_autorun(const char* args, unsigned seconds) {
+    strlcpy(autorun_args, args ? args : "", sizeof(autorun_args));
+    autorun_seconds = seconds;
+    autorun         = true;
+}
+#endif
+
+#ifndef Q_RELEASE
 // The largest free block of the engine's arena, and the smallest it has been
 // since the start. The game task measures it (Q_Arena_Largest() walks the
 // block list, which only the game task may do), the heartbeat logs it.
@@ -135,7 +148,7 @@ int QG_Milliseconds(void) {
 
 static void game_task(void* arg) {
     (void)arg;
-    char* argv[8];
+    char* argv[24];
     int   argc   = 0;
     argv[argc++] = "quake2";
     argv[argc++] = "+set";
@@ -146,6 +159,12 @@ static void game_task(void* arg) {
         argv[argc++] = "game";
         argv[argc++] = game_dir;
     }
+#ifndef Q_RELEASE
+    // The words of an unattended run, split in place at the spaces.
+    for (char* word = strtok(autorun_args, " "); word != NULL && argc < 23; word = strtok(NULL, " ")) {
+        argv[argc++] = word;
+    }
+#endif
     argv[argc] = NULL;
 
     ESP_LOGI(TAG, "Starting Quake II, data in %s%s%s", Q_DATA_DIR, game_dir[0] ? ", game " : "", game_dir);
@@ -159,6 +178,7 @@ static void game_task(void* arg) {
     int old_ms = Quake2_Milliseconds();
 #ifndef Q_RELEASE
     int measured_ms = old_ms;
+    const int autorun_end_ms = old_ms + (int)autorun_seconds * 1000;
 #endif
     for (;;) {
         if (atomic_load(&leave_asked)) {
@@ -184,6 +204,10 @@ static void game_task(void* arg) {
         if (now_ms - measured_ms >= 2000 || Quake2_Milliseconds() - now_ms > 1000) {
             measured_ms = Quake2_Milliseconds();
             measure_arena();
+        }
+        if (autorun && autorun_seconds > 0 && now_ms >= autorun_end_ms && !atomic_load(&leave_asked)) {
+            ESP_LOGI(TAG, "AUTORUN %u s are up", autorun_seconds);
+            atomic_store(&leave_asked, true);
         }
 #endif
     }
@@ -233,6 +257,11 @@ void q_tanmatsu_quit(void) {
     fflush(stdout);
     fflush(stderr);
     fsync(fileno(stdout));
+#ifndef Q_RELEASE
+    if (autorun) {
+        ESP_LOGI(TAG, "AUTORUN done");
+    }
+#endif
     sdlog_stop();
     bsp_device_restart_to_launcher();
     for (;;) {

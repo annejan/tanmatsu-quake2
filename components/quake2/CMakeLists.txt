@@ -24,7 +24,9 @@
 #  - Q_MapLoading() is wrapped (port/q2_map.c), and FS_LoadFile()
 #    (port/q2_bigfile.c);
 #  - other/q_hunk.c is built from a copy with a larger pool (below);
-#  - the arena is 15 MB instead of 16 (QUAKE_MEMSIZE, below).
+#  - the arena is 15 MB instead of 16 (QUAKE_MEMSIZE, below);
+#  - Sys_GetGameAPI() is wrapped (port/q2_game.c) to start the game code
+#    of a mission pack: components/quake2_xatrix and components/quake2_rogue.
 #
 # port_esp32.c, the engine's video driver and porting glue, is built as it
 # is: it draws 320x240 pictures, which port/display.c scales by 2.
@@ -96,10 +98,10 @@ list(APPEND engine_srcs ${snd_mix_copy})
 #   planes      17816 (xswamp)   limit 32768 -> 20480  -240 KB
 #   nodes        9507 (xswamp)   limit 32768 -> 12288  -246 KB
 #   leafs        9542 (xswamp)   limit 32768 -> 12288  -320 KB
+#   visibility 826503 (xreactor) limit 0x80000 -> 0xD0000  +320 KB
+#   texinfo      5313 (rammo2)   limit  4096 ->  5632   +86 KB
 # The renderer loads the map itself (ref_soft/r_model.c, into the hunk) and
-# does not use these limits. Not changed here, for the mission packs later:
-# visibility (xreactor has 826503 bytes, limit 524288) and texinfo (rammo2
-# has 5313, limit 4096). The limits are set after the includes, so only
+# does not use these limits. The limits are set after the includes, so only
 # this file's tables change; the build stops when the include is not found.
 set(cmodel_src ${E}/qcommon/cmodel.c)
 set(cmodel_copy ${CMAKE_CURRENT_BINARY_DIR}/cmodel.c)
@@ -119,6 +121,10 @@ string(REPLACE "${cmodel_anchor}" "${cmodel_anchor}
 #define MAX_MAP_NODES 12288
 #undef MAX_MAP_LEAFS
 #define MAX_MAP_LEAFS 12288
+#undef MAX_MAP_VISIBILITY
+#define MAX_MAP_VISIBILITY 0xD0000
+#undef MAX_MAP_TEXINFO
+#define MAX_MAP_TEXINFO 5632
 " cmodel_text "${cmodel_text}")
 configure_file(${cmodel_src} ${cmodel_copy}.in COPYONLY)  # reconfigure when it changes
 file(WRITE ${cmodel_copy} "${cmodel_text}")
@@ -164,7 +170,7 @@ set(port_srcs
     port/display.c
     port/q2_cd.c
     port/q2_files.c
-    port/q2_bigfile.c port/q2_input.c port/q2_map.c port/q2_memstat.c
+    port/q2_bigfile.c port/q2_game.c port/q2_input.c port/q2_map.c port/q2_memstat.c
     port/q2_snd.c
     port/q2_sys.c
     port/q2_tanmatsu.c
@@ -192,6 +198,8 @@ idf_component_register(
         freertos
         lwip
         p4_memcpy
+        quake2_rogue
+        quake2_xatrix
 )
 
 # The engine includes its headers from its source folder ("client/keys.h",
@@ -244,7 +252,8 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=fopen"
     "-Wl,--wrap=fclose"
     "-Wl,--wrap=Q_MapLoading"
-    "-Wl,--wrap=FS_LoadFile")
+    "-Wl,--wrap=FS_LoadFile"
+    "-Wl,--wrap=Sys_GetGameAPI")
 
 if(NOT Q_RELEASE)
     # port/crashlog.c keeps the registers of a crash for the next run.
