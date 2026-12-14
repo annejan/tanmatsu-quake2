@@ -11,9 +11,9 @@
 # speaker no different. Those are the files that were played on the badge.
 #
 # Usage: tools/music.sh FROM TO
-#   FROM  a folder with track02.ogg to track11.ogg (Track02.ogg and so on
-#         from the GOG installer's app/music), or with track02.wav and the
-#         rest
+#   FROM  a folder with track02.ogg to track21.ogg (Track02.ogg and so on
+#         from the GOG installer's app/music; 12 to 21 are the mission
+#         packs'), or with track02.wav and the rest
 #   TO    the folder to write them to: /quake2/music on the SD card
 #
 # Needs ffmpeg with libvorbis.
