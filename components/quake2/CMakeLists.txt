@@ -14,7 +14,9 @@
 #    clock, the way out);
 #  - Sys_Error() and Sys_Quit() of other/q_system.c end in _Exit(): they are
 #    wrapped (-Wl,--wrap) to go back to the launcher instead, and
-#    Sys_FindFirst() and the rest are wrapped to list files on the card.
+#    Sys_FindFirst() and the rest are wrapped to list files on the card;
+#  - fopen() and fclose() are wrapped to keep the PAK files open
+#    (port/q2_files.c).
 #
 # port_esp32.c, the engine's video driver and porting glue, is built as it
 # is: it draws 320x240 pictures, which port/display.c scales by 2.
@@ -69,6 +71,7 @@ set(port_srcs
     port/crashlog.c
     port/display.c
     port/q2_cd.c
+    port/q2_files.c
     port/q2_input.c
     port/q2_snd.c
     port/q2_sys.c
@@ -129,7 +132,9 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=Sys_Quit"
     "-Wl,--wrap=Sys_FindFirst"
     "-Wl,--wrap=Sys_FindNext"
-    "-Wl,--wrap=Sys_FindClose")
+    "-Wl,--wrap=Sys_FindClose"
+    "-Wl,--wrap=fopen"
+    "-Wl,--wrap=fclose")
 
 if(NOT Q_RELEASE)
     # port/crashlog.c keeps the registers of a crash for the next run.
