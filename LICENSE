@@ -13,8 +13,22 @@ License, version 2 or any later version. So the app as a whole is under the
 GNU General Public License, version 2, which is below.
 
 Some smaller parts have other licences, which go together with the GNU
-General Public License: MIT, BSD-2-Clause, CC0-1.0 and the Unlicense. Each
-file says which, or REUSE.toml does.
+General Public License. Each source file says which, or REUSE.toml does.
+In the binary:
+
+- MIT: the display code (2026 Anne Jan Brouwer); badge_hid (2024-2025
+  chegewara, 2025 Badge.Team); stb_vorbis (2017 Sean Barrett, MIT or the
+  Unlicense); the badge.team BSP, pax-gfx and the Nicolai Electronics
+  drivers it uses.
+- BSD-2-Clause: the audio code and the SD log (2026 Anne Jan Brouwer).
+- Unlicense or CC0-1.0: badge_hid_host (2022-2025 Espressif Systems
+  (Shanghai) CO LTD, 2025 Badge.Team).
+- Apache-2.0: ESP-IDF and the Espressif components (Espressif Systems
+  (Shanghai) CO LTD).
+- CC0-1.0: the icons.
+
+The full text of each of these licences follows the GNU General Public
+License in metadata/LICENSE, the file that comes with the app.
 
 The game data (the PAK files and the music) is not part of this app.
 
