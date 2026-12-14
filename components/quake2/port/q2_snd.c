@@ -45,11 +45,16 @@ static DRAM_ATTR int16_t ring[RING_FRAMES * 2];
 static volatile int      read_frame;  // where the audio task reads next
 static bool              half;        // the next output frame is between two ring frames
 static bool              started;
+static volatile int      peak;  // the loudest engine sample read since q_snd_log()
 
 static void fill(int16_t* out, int frames) {
     int pos = read_frame;
     for (int i = 0; i < frames; i++) {
         const int16_t* now = &ring[pos * 2];
+        const int      a   = now[0] < 0 ? -now[0] : now[0];
+        if (a > peak) {
+            peak = a;
+        }
         if (!half) {
             out[i * 2]     = now[0];
             out[i * 2 + 1] = now[1];
@@ -113,6 +118,14 @@ void SNDDMA_Submit(void) {
 // q_snd_stop() ends it.
 void SNDDMA_Shutdown(void) {
     memset(ring, 0, sizeof(ring));
+}
+
+// For the heartbeat: is the engine mixing anything, and where.
+void q_snd_log(void) {
+    extern int sound_started, soundtime, paintedtime;
+    ESP_LOGI(TAG, "sound: started %d, volume %.2f, peak %d, read frame %d, soundtime %d, paintedtime %d", sound_started,
+             s_volume ? s_volume->value : -1.0f, peak, read_frame, soundtime, paintedtime);
+    peak = 0;
 }
 
 void q_snd_stop(void) {

@@ -62,6 +62,9 @@ void q_input_stop(void);
 // Stop the sound output (q2_snd.c).
 void q_snd_stop(void);
 
+// A line in the log about the sound (q2_snd.c), for the heartbeat.
+void q_snd_log(void);
+
 #ifdef __cplusplus
 }
 #endif

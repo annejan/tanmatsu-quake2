@@ -7,6 +7,7 @@
 // below must not have changed.
 #include "quake2.h"
 #include "qcommon/qcommon.h"
+#include "other/q_arena.h"
 
 #include "q2_tanmatsu.h"
 
@@ -84,6 +85,15 @@ static void heartbeat_task(void* arg) {
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
                  game_handle ? (unsigned)uxTaskGetStackHighWaterMark(game_handle) : 0u);
+        // The engine's own memory: one 16 MB arena in PSRAM, with the
+        // model hunk pool at its front, and the zone in the rest. Only
+        // counters: Q_Arena_Largest() walks the block list, which the game
+        // task may be changing.
+        extern int z_bytes;
+        int        Hunk_PoolUsed(void);
+        ESP_LOGI(TAG, "arena: %d KB used, %d KB free; hunk pool %d KB, zone %d KB", Q_Arena_Used() / 1024,
+                 Q_Arena_FreeSize() / 1024, Hunk_PoolUsed() / 1024, z_bytes / 1024);
+        q_snd_log();
         sdlog_sync();
         // FAT only records the size of a file when it is closed or synced:
         // without this the engine's messages are lost after a crash.
