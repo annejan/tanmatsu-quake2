@@ -28,7 +28,13 @@ static TaskHandle_t      audio_task = NULL;
 static audio_fill_cb_t   fill_cb    = NULL;
 static volatile bool     running    = false;
 // The BSP scales this so that 100 stays below the level where the speaker clips.
+// A debug build starts at 15: the badge is shared with other sessions' tests
+// on a desk, and 15 is their agreed limit. The volume keys change it.
+#ifdef Q_RELEASE
 static int               volume     = 100;
+#else
+static int               volume     = 15;
+#endif
 
 // In internal RAM, so the output path never competes with the renderer for PSRAM.
 static int16_t block[AUDIO_BLOCK_FRAMES * 2];
