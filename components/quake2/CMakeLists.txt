@@ -4,7 +4,7 @@
 # unchanged: id Software's Quake II as quake2generic (ozkl/quake2generic),
 # with the software renderer, the game code linked in, and alexkid77's work
 # for the ESP32-P4 (a PSRAM arena, internal RAM for the hot buffers, unrolled
-# span drawers, the PIE memcpy of components/p4_memcpy). This file lists the
+# span drawers). This file lists the
 # sources of that repository's components/quake2/CMakeLists.txt, with these
 # differences:
 #  - null/cd_null.c is out: port/q2_cd.c plays the music from Ogg files;
@@ -17,6 +17,8 @@
 #    Sys_FindFirst() and the rest are wrapped to list files on the card;
 #  - fopen() and fclose() are wrapped to keep the PAK files open
 #    (port/q2_files.c);
+#  - p4_memcpy() and p4_memset() are the C library's (components/p4_memcpy
+#    of this repository, not of the submodule: its code has no licence);
 #  - client/snd_mix.c is built from a copy with one fix (below);
 #  - the arena is 15 MB instead of 16 (QUAKE_MEMSIZE, below).
 #

@@ -11,7 +11,8 @@ work for the ESP32-P4), as an unchanged git submodule. This repository adds
 the badge's platform layer in `components/quake2/port/`, most of it from
 [tanmatsu-quake](https://github.com/annejan/tanmatsu-quake).
 
-Status: in development, not yet played on a badge.
+Status: plays on the Tanmatsu, with sound effects and music, at 20 to 33
+frames a second (median 24). A level takes about 17 s to load.
 
 ## Game data
 
@@ -20,7 +21,7 @@ Bring your own: the app has no game data. On the SD card, in the folder
 
 | Path | What |
 |---|---|
-| `baseq2/pak0.pak`, `pak1.pak`, `pak2.pak` | Quake II (GOG, Steam or the CD). The demo's `pak0.pak` alone works too. |
+| `baseq2/pak0.pak`, `pak1.pak`, `pak2.pak` | Quake II (GOG, Steam or the CD) |
 | `music/track02.ogg` to `track11.ogg` | The music, optional |
 
 The GOG installer is an Inno Setup file. Take the game data out with
@@ -30,8 +31,8 @@ innoextract:
 innoextract -I app/baseq2 -I app/music setup_quake2_quad_damage_2.0.0.3.exe
 ```
 
-The game plays a music track from memory. Make the tracks smaller with
-ffmpeg (1 to 3 MB each):
+The music streams from the card. Re-encode the tracks with ffmpeg as
+22050 Hz Ogg Vorbis, which is what was tested (1 MB each):
 
 ```
 tools/music.sh app/music /path/to/card/quake2/music

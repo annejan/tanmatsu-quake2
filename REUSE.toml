@@ -83,8 +83,9 @@ SPDX-FileCopyrightText = "1999, 2001 Lennart Augustsson"
 SPDX-License-Identifier = "BSD-2-Clause"
 
 # The PIE memcpy and memset: mem_cpy_p4.hpp is BitsForPeople's code, by way
-# of ctag-fh-kiel/esp32p4_memcpy_pie_benchmark, which states no licence. Here
-# as the repository distributes it.
+# of ctag-fh-kiel/esp32p4_memcpy_pie_benchmark, which states no licence. It
+# is in the submodule, but not built: components/p4_memcpy replaces it. Here
+# as the engine's repository distributes it.
 [[annotations]]
 path = "components/quake2/esp32-quake2/components/p4_memcpy/**"
 precedence = "override"

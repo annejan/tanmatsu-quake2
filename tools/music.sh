@@ -2,18 +2,19 @@
 # SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Makes Quake's music small enough for the badge.
+# Makes Quake II's music small for the badge.
 #
-# The game plays a track from memory (components/quake/port/cd_ogg.c), and
-# Quake's own heap takes 20 MB of the 32 MB of PSRAM. The 2021 re-release's
-# tracks are up to 15 MB. This makes them 22050 Hz Ogg Vorbis of about
-# 64 kbit/s: 1 to 4 MB each, and on the badge's speaker no different.
+# The game streams a track from the card and decodes it while it plays
+# (components/quake2/port/cd_ogg.c). The GOG release's tracks are 44100 Hz
+# Ogg Vorbis of 5 to 8 MB; this makes them 22050 Hz Ogg Vorbis of about
+# 64 kbit/s: about 1 MB each, less work for the decoder, and on the badge's
+# speaker no different. Those are the files that were played on the badge.
 #
 # Usage: tools/music.sh FROM TO
-#   FROM  a folder with track02.ogg to track11.ogg (the re-release's
-#         rerelease/id1/music), or with track02.wav and the rest
-#   TO    the folder to write them to: id1/music of the game's folder on the
-#         SD card, /quake/id1/music
+#   FROM  a folder with track02.ogg to track11.ogg (Track02.ogg and so on
+#         from the GOG installer's app/music), or with track02.wav and the
+#         rest
+#   TO    the folder to write them to: /quake2/music on the SD card
 #
 # Needs ffmpeg with libvorbis.
 
