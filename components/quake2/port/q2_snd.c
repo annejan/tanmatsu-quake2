@@ -134,3 +134,19 @@ void q_snd_stop(void) {
         started = false;
     }
 }
+
+// The sounds in memory (the engine's zone): only the game task may call
+// this. For the heartbeat of debug builds.
+extern sfx_t known_sfx[];
+extern int   num_sfx;
+
+int q_snd_cache_bytes(void) {
+    int bytes = 0;
+    for (int i = 0; i < num_sfx; i++) {
+        const sfxcache_t* cache = known_sfx[i].cache;
+        if (cache != NULL) {
+            bytes += (int)sizeof(*cache) + cache->length * cache->width * (cache->stereo ? 2 : 1);
+        }
+    }
+    return bytes;
+}

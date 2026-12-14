@@ -65,6 +65,11 @@ void q_snd_stop(void);
 // A line in the log about the sound (q2_snd.c), for the heartbeat.
 void q_snd_log(void);
 
+// What the engine's arena holds, for the heartbeat; game task only.
+int q_snd_cache_bytes(void);
+int q_image_bytes(void);
+int q_surfcache_bytes(void);
+
 #ifdef __cplusplus
 }
 #endif

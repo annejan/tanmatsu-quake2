@@ -19,8 +19,10 @@
 #    (port/q2_files.c);
 #  - p4_memcpy() and p4_memset() are the C library's (components/p4_memcpy
 #    of this repository, not of the submodule: its code has no licence);
-#  - client/snd_mix.c is built from a copy with one fix (below);
-#  - the arena is 15 MB instead of 16 (QUAKE_MEMSIZE, below).
+#  - client/snd_mix.c and qcommon/cmodel.c are built from copies with a
+#    fix each (below);
+#  - Q_MapLoading() is wrapped (port/q2_map.c);
+#  - the arena is 15.5 MB instead of 16 (QUAKE_MEMSIZE, below).
 #
 # port_esp32.c, the engine's video driver and porting glue, is built as it
 # is: it draws 320x240 pictures, which port/display.c scales by 2.
@@ -46,7 +48,7 @@ set(engine_srcs
     client/snd_dma.c client/snd_mem.c
     server/sv_ccmds.c server/sv_ents.c server/sv_game.c server/sv_init.c
     server/sv_main.c server/sv_send.c server/sv_user.c server/sv_world.c
-    qcommon/cmd.c qcommon/cmodel.c qcommon/common.c qcommon/crc.c
+    qcommon/cmd.c qcommon/common.c qcommon/crc.c
     qcommon/cvar.c qcommon/files.c qcommon/md4.c qcommon/net_chan.c
     qcommon/pmove.c
     other/glob.c other/q_arena.c other/q_hunk.c other/q_system.c
@@ -80,6 +82,46 @@ configure_file(${snd_mix_src} ${snd_mix_copy}.in COPYONLY)  # reconfigure when i
 file(WRITE ${snd_mix_copy} "${snd_mix_text}")
 list(APPEND engine_srcs ${snd_mix_copy})
 
+# qcommon/cmodel.c, the server's copy of the map, with other limits for its
+# tables (static, in PSRAM). ESP32_QUAKE2 halved id's limits in
+# qcommon/qfiles.h. Two maps of the game have more brush sides than that:
+# command has 35151 and hangar2 36077, so they stopped with "Map has too
+# many planes" (sic: id's message for brush sides; the badge, build 6,
+# 2026-12-14). Three other tables have far more room than any map needs.
+# The largest counts in the maps of the game and of both mission packs
+# (pak0.pak of baseq2, xatrix and rogue, counted on the PC):
+#   brush sides 36077 (hangar2)  limit 32768 -> 40960   +64 KB
+#   planes      17816 (xswamp)   limit 32768 -> 20480  -240 KB
+#   nodes        9507 (xswamp)   limit 32768 -> 12288  -246 KB
+#   leafs        9542 (xswamp)   limit 32768 -> 12288  -320 KB
+# The renderer loads the map itself (ref_soft/r_model.c, into the hunk) and
+# does not use these limits. Not changed here, for the mission packs later:
+# visibility (xreactor has 826503 bytes, limit 524288) and texinfo (rammo2
+# has 5313, limit 4096). The limits are set after the includes, so only
+# this file's tables change; the build stops when the include is not found.
+set(cmodel_src ${E}/qcommon/cmodel.c)
+set(cmodel_copy ${CMAKE_CURRENT_BINARY_DIR}/cmodel.c)
+file(READ ${cmodel_src} cmodel_text)
+set(cmodel_anchor "#include \"qcommon.h\"\n")
+string(FIND "${cmodel_text}" "${cmodel_anchor}" at)
+if(at EQUAL -1)
+    message(FATAL_ERROR "qcommon/cmodel.c changed: '#include \"qcommon.h\"' is not there. Check the limits in components/quake2/CMakeLists.txt.")
+endif()
+string(REPLACE "${cmodel_anchor}" "${cmodel_anchor}
+// Limits of this port: components/quake2/CMakeLists.txt.
+#undef MAX_MAP_BRUSHSIDES
+#define MAX_MAP_BRUSHSIDES 40960
+#undef MAX_MAP_PLANES
+#define MAX_MAP_PLANES 20480
+#undef MAX_MAP_NODES
+#define MAX_MAP_NODES 12288
+#undef MAX_MAP_LEAFS
+#define MAX_MAP_LEAFS 12288
+" cmodel_text "${cmodel_text}")
+configure_file(${cmodel_src} ${cmodel_copy}.in COPYONLY)  # reconfigure when it changes
+file(WRITE ${cmodel_copy} "${cmodel_text}")
+list(APPEND engine_srcs ${cmodel_copy})
+
 # The game itself (baseq2's gamex86.dll on a PC), linked in.
 set(game_srcs
     g_ai.c g_chase.c g_cmds.c g_combat.c g_func.c g_items.c g_main.c
@@ -100,7 +142,7 @@ set(port_srcs
     port/display.c
     port/q2_cd.c
     port/q2_files.c
-    port/q2_input.c
+    port/q2_input.c port/q2_map.c port/q2_memstat.c
     port/q2_snd.c
     port/q2_sys.c
     port/q2_tanmatsu.c
@@ -154,11 +196,14 @@ set_source_files_properties(${ref_soft_srcs} PROPERTIES COMPILE_OPTIONS
 # The copy of snd_mix.c includes "client.h" and "snd_loc.h" from its own
 # folder, which is now another one.
 set_property(SOURCE ${snd_mix_copy} APPEND PROPERTY COMPILE_OPTIONS "-iquote${E}/client")
+set_property(SOURCE ${cmodel_copy} APPEND PROPERTY COMPILE_OPTIONS "-iquote${E}/qcommon")
 
-# The engine's arena in PSRAM (other/q_system.c): 15 MB instead of 16. The
-# first level uses 12.5 MB of it; with 16 MB, 1.3 MB of PSRAM was left in
-# play, too little for a music track and its decoder (1 to 1.5 MB).
-set_property(SOURCE ${E}/other/q_system.c APPEND PROPERTY COMPILE_DEFINITIONS "QUAKE_MEMSIZE=(15*1024*1024)")
+# The engine's arena in PSRAM (other/q_system.c): 15.5 MB instead of 16.
+# The music needs about 400 KB of PSRAM outside the arena (port/cd_ogg.c);
+# with 16 MB, 1.3 MB was left in play. With 15 MB, power2 ran out of arena
+# (the badge, build 6): the half MB that cmodel.c's tables give back
+# (above) goes to the arena.
+set_property(SOURCE ${E}/other/q_system.c APPEND PROPERTY COMPILE_DEFINITIONS "QUAKE_MEMSIZE=(31*512*1024)")
 
 # stb_vorbis is one large file of someone else's: no warnings either.
 set_source_files_properties(port/stb_vorbis.c PROPERTIES COMPILE_OPTIONS "-w")
@@ -171,7 +216,8 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=Sys_FindNext"
     "-Wl,--wrap=Sys_FindClose"
     "-Wl,--wrap=fopen"
-    "-Wl,--wrap=fclose")
+    "-Wl,--wrap=fclose"
+    "-Wl,--wrap=Q_MapLoading")
 
 if(NOT Q_RELEASE)
     # port/crashlog.c keeps the registers of a crash for the next run.

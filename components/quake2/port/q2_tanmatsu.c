@@ -62,8 +62,12 @@ static atomic_bool exiting;
 // block list, which only the game task may do), the heartbeat logs it.
 static atomic_int arena_largest = -1;
 static atomic_int arena_largest_min = -1;
+static atomic_int sound_bytes, image_bytes, surfcache_bytes;
 
 static void measure_arena(void) {
+    atomic_store(&sound_bytes, q_snd_cache_bytes());
+    atomic_store(&image_bytes, q_image_bytes());
+    atomic_store(&surfcache_bytes, q_surfcache_bytes());
     const int largest = Q_Arena_Largest();
     atomic_store(&arena_largest, largest);
     const int min = atomic_load(&arena_largest_min);
@@ -112,6 +116,9 @@ static void heartbeat_task(void* arg) {
         ESP_LOGI(TAG, "arena: %d KB used, %d KB free (largest %d KB, smallest largest %d KB); hunk pool %d KB, zone %d KB",
                  Q_Arena_Used() / 1024, Q_Arena_FreeSize() / 1024, atomic_load(&arena_largest) / 1024,
                  atomic_load(&arena_largest_min) / 1024, Hunk_PoolUsed() / 1024, z_bytes / 1024);
+        ESP_LOGI(TAG, "arena holds: sounds %d KB (in the zone), pictures and textures %d KB, surface cache %d KB",
+                 atomic_load(&sound_bytes) / 1024, atomic_load(&image_bytes) / 1024,
+                 atomic_load(&surfcache_bytes) / 1024);
         q_snd_log();
         sdlog_sync();
         // FAT only records the size of a file when it is closed or synced:
