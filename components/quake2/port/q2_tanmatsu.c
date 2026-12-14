@@ -56,6 +56,23 @@ static atomic_bool leave_asked;
 // True from the moment the game is on its way out.
 static atomic_bool exiting;
 
+#ifndef Q_RELEASE
+// The largest free block of the engine's arena, and the smallest it has been
+// since the start. The game task measures it (Q_Arena_Largest() walks the
+// block list, which only the game task may do), the heartbeat logs it.
+static atomic_int arena_largest = -1;
+static atomic_int arena_largest_min = -1;
+
+static void measure_arena(void) {
+    const int largest = Q_Arena_Largest();
+    atomic_store(&arena_largest, largest);
+    const int min = atomic_load(&arena_largest_min);
+    if (min < 0 || largest < min) {
+        atomic_store(&arena_largest_min, largest);
+    }
+}
+#endif
+
 static void alloc_failed(size_t size, uint32_t caps, const char* function) {
     static int64_t window_start;
     static int     lines;
@@ -85,14 +102,16 @@ static void heartbeat_task(void* arg) {
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
                  game_handle ? (unsigned)uxTaskGetStackHighWaterMark(game_handle) : 0u);
-        // The engine's own memory: one 16 MB arena in PSRAM, with the
-        // model hunk pool at its front, and the zone in the rest. Only
-        // counters: Q_Arena_Largest() walks the block list, which the game
-        // task may be changing.
+        // The engine's own memory: one 15 MB arena in PSRAM (QUAKE_MEMSIZE,
+        // CMakeLists.txt) with the zone in it, and the model hunk pool. Here
+        // only counters: Q_Arena_Largest() walks the block list, which the
+        // game task may be changing. The game task measures it
+        // (measure_arena()).
         extern int z_bytes;
         int        Hunk_PoolUsed(void);
-        ESP_LOGI(TAG, "arena: %d KB used, %d KB free; hunk pool %d KB, zone %d KB", Q_Arena_Used() / 1024,
-                 Q_Arena_FreeSize() / 1024, Hunk_PoolUsed() / 1024, z_bytes / 1024);
+        ESP_LOGI(TAG, "arena: %d KB used, %d KB free (largest %d KB, smallest largest %d KB); hunk pool %d KB, zone %d KB",
+                 Q_Arena_Used() / 1024, Q_Arena_FreeSize() / 1024, atomic_load(&arena_largest) / 1024,
+                 atomic_load(&arena_largest_min) / 1024, Hunk_PoolUsed() / 1024, z_bytes / 1024);
         q_snd_log();
         sdlog_sync();
         // FAT only records the size of a file when it is closed or synced:
@@ -131,6 +150,9 @@ static void game_task(void* arg) {
     crashlog_watch();
 
     int old_ms = Quake2_Milliseconds();
+#ifndef Q_RELEASE
+    int measured_ms = old_ms;
+#endif
     for (;;) {
         if (atomic_load(&leave_asked)) {
             // As the console's "quit": Sys_Quit() (q2_sys.c) writes
@@ -149,6 +171,14 @@ static void game_task(void* arg) {
         } while (msec < 1);
         old_ms = now_ms;
         Quake2_Frame(msec);
+#ifndef Q_RELEASE
+        // Every 2 s, and after a frame that took long, which is a level that
+        // loaded: the arena is fullest and most cut up then.
+        if (now_ms - measured_ms >= 2000 || Quake2_Milliseconds() - now_ms > 1000) {
+            measured_ms = Quake2_Milliseconds();
+            measure_arena();
+        }
+#endif
     }
 }
 

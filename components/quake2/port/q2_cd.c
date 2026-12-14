@@ -67,7 +67,7 @@ static void play(int track, bool looping) {
         case CD_OGG_NO_FILE: playing_track = 0; break;  // track 1 is the data, and a track may be missing
         case CD_OGG_NO_MEMORY:
             playing_track = 0;
-            Com_Printf("CD track %d does not fit in memory: see tools/music.sh\n", track);
+            Com_Printf("CD track %d: no memory for the music\n", track);
             break;
         default:
             playing_track = 0;
