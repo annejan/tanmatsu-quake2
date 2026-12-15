@@ -76,11 +76,19 @@ void q_tanmatsu_autorun(const char* args, unsigned seconds) {
 static atomic_int arena_largest = -1;
 static atomic_int arena_largest_min = -1;
 static atomic_int sound_bytes, image_bytes, surfcache_bytes;
+static atomic_int zone_engine, zone_game, zone_level, zone_other, zone_big;
 
 static void measure_arena(void) {
     atomic_store(&sound_bytes, q_snd_cache_bytes());
     atomic_store(&image_bytes, q_image_bytes());
     atomic_store(&surfcache_bytes, q_surfcache_bytes());
+    int engine, game, level, other, big;
+    q_zone_bytes(&engine, &game, &level, &other, &big);
+    atomic_store(&zone_engine, engine);
+    atomic_store(&zone_game, game);
+    atomic_store(&zone_level, level);
+    atomic_store(&zone_other, other);
+    atomic_store(&zone_big, big);
     const int largest = Q_Arena_Largest();
     atomic_store(&arena_largest, largest);
     const int min = atomic_load(&arena_largest_min);
@@ -132,6 +140,9 @@ static void heartbeat_task(void* arg) {
         ESP_LOGI(TAG, "arena holds: sounds %d KB (in the zone), pictures and textures %d KB, surface cache %d KB",
                  atomic_load(&sound_bytes) / 1024, atomic_load(&image_bytes) / 1024,
                  atomic_load(&surfcache_bytes) / 1024);
+        ESP_LOGI(TAG, "zone: engine %d KB, game %d KB, level %d KB, other tags %d KB; in blocks of 64 KB or more %d KB",
+                 atomic_load(&zone_engine) / 1024, atomic_load(&zone_game) / 1024, atomic_load(&zone_level) / 1024,
+                 atomic_load(&zone_other) / 1024, atomic_load(&zone_big) / 1024);
         q_snd_log();
         sdlog_sync();
         // FAT only records the size of a file when it is closed or synced:

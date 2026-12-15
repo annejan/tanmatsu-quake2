@@ -22,6 +22,20 @@
 // there, the arena, and then upstream's own way. The arena keeps no 3 MB
 // pieces either, which cut it up as well. Smaller files go upstream's way.
 //
+// The mission packs have larger maps: rhangar1.bsp (Ground Zero) is 3.8 MB
+// and xswamp.bsp (The Reckoning) 3.55 MB. The world of a map takes about
+// as much hunk memory as its file (base1: 2.08 MB file, 2.17 MB world), so
+// a 3.8 MB file and its world did not both fit in the 7.5 MB pool, and the
+// world can be more than the renderer's fixed 4 MB as well. On xswamp the
+// 4 MB was not free under the file: "Hunk_Begin: hunk pool exhausted
+// (4194304 needed, 2 blocks live)" (the badge, 0.2.0 release build,
+// 2026-12-15). The pool is now 8.5 MB (CMakeLists.txt), the arena is
+// full while a pack map loads, and a map file stays at the top of the pool only when a
+// world of WORLD_PER_FILE times the file still fits under it; otherwise
+// it goes to the arena. And Hunk_Begin() is wrapped as well: the world's
+// Hunk_Begin(4 MB) takes the largest free block instead, which Hunk_End()
+// then cuts back to what the world used.
+//
 // The pool's blocks are q_hunk.c's (blocks[], numblocks): a block is taken
 // here as Hunk_Begin() takes one, and FS_FreeFile() gives it back with
 // Hunk_Free(), which finds it by its start. Game task only, as the rest
@@ -30,6 +44,7 @@
 #include "qcommon/qcommon.h"
 #include "other/q_arena.h"
 
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -92,6 +107,42 @@ static unsigned char* hunk_take_top(int size) {
     return NULL;
 }
 
+// The largest free block of the pool, in bytes.
+static int hunk_largest_free(void) {
+    if (numblocks == 0) {
+        return Q2_HUNK_POOL_SIZE;
+    }
+    int largest = 0;
+    for (int i = 0; i < numblocks; i++) {
+        if (!blocks[i].used && blocks[i].size > largest) {
+            largest = blocks[i].size;
+        }
+    }
+    return largest;
+}
+
+// A world takes this much hunk memory per byte of its map file, with room
+// to spare: 1.04 on base1 (see the top of the file).
+#define WORLD_PER_FILE(len) ((len) + (len) / 10)
+#define WORLD_HUNK          0x400000  // ref_soft/r_model.c, Mod_LoadBrushModel
+
+void* __real_Hunk_Begin(int maxsize);
+
+void* __wrap_Hunk_Begin(int maxsize) {
+    if (maxsize == WORLD_HUNK) {
+        const int largest = hunk_largest_free() & ~63;
+        if (largest > maxsize) {
+            maxsize = largest;
+        }
+    }
+    return __real_Hunk_Begin(maxsize);
+}
+
+static bool is_map(const char* path) {
+    const size_t n = strlen(path);
+    return n > 4 && strcmp(path + n - 4, ".bsp") == 0;
+}
+
 int __real_FS_LoadFile(char* path, void** buffer);
 
 int __wrap_FS_LoadFile(char* path, void** buffer) {
@@ -111,6 +162,10 @@ int __wrap_FS_LoadFile(char* path, void** buffer) {
 
     unsigned int   tag = FS_TAG_HUNK;
     unsigned char* b   = hunk_take_top(len + 8);
+    if (b != NULL && is_map(path) && hunk_largest_free() < WORLD_PER_FILE(len)) {
+        Hunk_Free(b);  // no room for the world under it
+        b = NULL;
+    }
     if (b == NULL) {
         tag = FS_TAG_ARENA;
         b   = Q_Arena_Alloc(len + 8);

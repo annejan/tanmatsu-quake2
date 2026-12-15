@@ -21,8 +21,8 @@
 #    of this repository, not of the submodule: its code has no licence);
 #  - client/snd_mix.c and qcommon/cmodel.c are built from copies with a
 #    fix each (below);
-#  - Q_MapLoading() is wrapped (port/q2_map.c), and FS_LoadFile()
-#    (port/q2_bigfile.c);
+#  - Q_MapLoading() is wrapped (port/q2_map.c), and FS_LoadFile() and
+#    Hunk_Begin() (port/q2_bigfile.c);
 #  - other/q_hunk.c is built from a copy with a larger pool (below);
 #  - the arena is 15 MB instead of 16 (QUAKE_MEMSIZE, below);
 #  - Sys_GetGameAPI() is wrapped (port/q2_game.c) to start the game code
@@ -131,12 +131,15 @@ file(WRITE ${cmodel_copy} "${cmodel_text}")
 list(APPEND engine_srcs ${cmodel_copy})
 
 # other/q_hunk.c, the renderer's model memory: a static pool in PSRAM of
-# 7.5 MB instead of 7. A map file goes to its top while it loads
-# (port/q2_bigfile.c), and the world takes Hunk_Begin(4 MB) under it: the
-# largest map file of the game, space.bsp, is 3.1 MB, so 7 MB was 100 KB
-# short. The half MB comes from the arena (QUAKE_MEMSIZE, below).
+# 8.5 MB instead of 7. A map file goes to its top while it loads
+# (port/q2_bigfile.c), and the world goes under it: about as large as the
+# file. The largest map file of the game, space.bsp, is 3.1 MB, and 7 MB
+# was 100 KB short; the half MB came from the arena (QUAKE_MEMSIZE, below).
+# The mission packs' largest, rhangar1.bsp, is 3.98 MB, with a world of
+# about 4.15 MB: one MB more, from the PSRAM heap, which had 2.0 MB free
+# while it loaded (the badge, build 11, 2026-12-15).
 # port/q2_bigfile.c gets the same size.
-set(hunk_pool_size "(15*512*1024)")
+set(hunk_pool_size "(17*512*1024)")
 set(hunk_src ${E}/other/q_hunk.c)
 set(hunk_copy ${CMAKE_CURRENT_BINARY_DIR}/q_hunk.c)
 file(READ ${hunk_src} hunk_text)
@@ -253,6 +256,7 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=fclose"
     "-Wl,--wrap=Q_MapLoading"
     "-Wl,--wrap=FS_LoadFile"
+    "-Wl,--wrap=Hunk_Begin"
     "-Wl,--wrap=Sys_GetGameAPI")
 
 if(NOT Q_RELEASE)

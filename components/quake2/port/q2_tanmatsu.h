@@ -77,6 +77,7 @@ void q_snd_log(void);
 int q_snd_cache_bytes(void);
 int q_image_bytes(void);
 int q_surfcache_bytes(void);
+void q_zone_bytes(int* engine, int* game, int* level, int* other, int* big);
 
 #ifdef __cplusplus
 }

@@ -30,3 +30,32 @@ int q_image_bytes(void) {
 int q_surfcache_bytes(void) {
     return sc_size;
 }
+
+// The zone (qcommon/common.c) by tag: 0 is the engine's own (sounds,
+// cvars, strings), 765 the game code's (TAG_GAME), 766 the level's
+// (TAG_LEVEL). Also how much of it is in blocks of 64 KB or more.
+typedef struct zhead_s {
+    struct zhead_s *prev, *next;
+    short           magic;
+    short           tag;
+    int             size;
+} zhead_t;
+extern zhead_t z_chain;
+
+void q_zone_bytes(int* engine, int* game, int* level, int* other, int* big) {
+    *engine = *game = *level = *other = *big = 0;
+    for (const zhead_t* z = z_chain.next; z != &z_chain; z = z->next) {
+        if (z->tag == 0) {
+            *engine += z->size;
+        } else if (z->tag == 765) {
+            *game += z->size;
+        } else if (z->tag == 766) {
+            *level += z->size;
+        } else {
+            *other += z->size;
+        }
+        if (z->size >= 64 * 1024) {
+            *big += z->size;
+        }
+    }
+}
