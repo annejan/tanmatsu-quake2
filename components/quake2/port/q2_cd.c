@@ -6,7 +6,8 @@
 //
 // The music folder is music/ in the game's folder (baseq2/music), or else
 // music/ in Quake II's base folder, where the GOG release has its
-// Track02.ogg to Track21.ogg. In the Options menu, "CD music" turns it on
+// Track02.ogg to Track21.ogg. Track12 to Track21 are the tracks of the
+// mission packs' CDs (file_track()). In the Options menu, "CD music" turns it on
 // and off (the cd_nocd cvar); cd_volume (0 to 1) in the console sets how
 // loud it plays.
 
@@ -15,6 +16,8 @@
 
 #include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 #include "esp_log.h"
@@ -33,6 +36,25 @@ static int     last_volume = -1;
 static cvar_t* cd_nocd;
 static cvar_t* cd_volume;
 
+// The mission pack whose CD tracks are in the shared music folder.
+static enum { PACK_NONE, PACK_XATRIX, PACK_ROGUE } pack;
+
+// The file for a CD track. The GOG release has the tracks of all three CDs
+// in one folder: Track02 to Track11 are Quake II's, Track12 to Track21 are
+// Ground Zero's tracks 2 to 11, and The Reckoning's CD had tracks of both.
+// The table is the one of Yamagi Quake II (src/client/sound/ogg.c,
+// getMappedGOGtrack()). Music in a pack's own music/ folder plays as it is.
+static int file_track(int track) {
+    static const int xatrix[12] = {0, 0, 9, 13, 14, 7, 16, 2, 15, 3, 4, 18};
+    if (pack == PACK_ROGUE && track >= 2 && track <= 11) {
+        return track + 10;
+    }
+    if (pack == PACK_XATRIX && track >= 2 && track <= 11) {
+        return xatrix[track];
+    }
+    return track;
+}
+
 static bool folder_exists(const char* path) {
     struct stat st;
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
@@ -46,8 +68,17 @@ int CDAudio_Init(void) {
     cd_nocd->modified = false;
     char path[MAX_OSPATH + 8];
     snprintf(path, sizeof(path), "%s/music", FS_Gamedir());
+    pack = PACK_NONE;
     if (!folder_exists(path)) {
         snprintf(path, sizeof(path), "%s/music", Q_DATA_DIR);
+        const char* dir   = FS_Gamedir();
+        const char* slash = strrchr(dir, '/');
+        const char* name  = slash != NULL ? slash + 1 : dir;
+        if (strcasecmp(name, "xatrix") == 0) {
+            pack = PACK_XATRIX;
+        } else if (strcasecmp(name, "rogue") == 0) {
+            pack = PACK_ROGUE;
+        }
     }
     cd_ogg_set_folder(path);
     enabled = true;
@@ -58,7 +89,7 @@ int CDAudio_Init(void) {
 
 static void play(int track, bool looping) {
     const int64_t         start  = esp_timer_get_time();
-    const cd_ogg_result_t result = cd_ogg_play(track, looping);
+    const cd_ogg_result_t result = cd_ogg_play(file_track(track), looping);
     switch (result) {
         case CD_OGG_OK:
             playing_track = track;

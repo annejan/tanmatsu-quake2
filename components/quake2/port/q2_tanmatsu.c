@@ -57,17 +57,38 @@ static atomic_bool leave_asked;
 static atomic_bool exiting;
 
 #ifndef Q_RELEASE
+// An unattended run (q_tanmatsu_autorun()).
+static char     autorun_args[128];
+static unsigned autorun_seconds;
+static bool     autorun;
+
+void q_tanmatsu_autorun(const char* args, unsigned seconds) {
+    strlcpy(autorun_args, args ? args : "", sizeof(autorun_args));
+    autorun_seconds = seconds;
+    autorun         = true;
+}
+#endif
+
+#ifndef Q_RELEASE
 // The largest free block of the engine's arena, and the smallest it has been
 // since the start. The game task measures it (Q_Arena_Largest() walks the
 // block list, which only the game task may do), the heartbeat logs it.
 static atomic_int arena_largest = -1;
 static atomic_int arena_largest_min = -1;
 static atomic_int sound_bytes, image_bytes, surfcache_bytes;
+static atomic_int zone_engine, zone_game, zone_level, zone_other, zone_big;
 
 static void measure_arena(void) {
     atomic_store(&sound_bytes, q_snd_cache_bytes());
     atomic_store(&image_bytes, q_image_bytes());
     atomic_store(&surfcache_bytes, q_surfcache_bytes());
+    int engine, game, level, other, big;
+    q_zone_bytes(&engine, &game, &level, &other, &big);
+    atomic_store(&zone_engine, engine);
+    atomic_store(&zone_game, game);
+    atomic_store(&zone_level, level);
+    atomic_store(&zone_other, other);
+    atomic_store(&zone_big, big);
     const int largest = Q_Arena_Largest();
     atomic_store(&arena_largest, largest);
     const int min = atomic_load(&arena_largest_min);
@@ -119,6 +140,9 @@ static void heartbeat_task(void* arg) {
         ESP_LOGI(TAG, "arena holds: sounds %d KB (in the zone), pictures and textures %d KB, surface cache %d KB",
                  atomic_load(&sound_bytes) / 1024, atomic_load(&image_bytes) / 1024,
                  atomic_load(&surfcache_bytes) / 1024);
+        ESP_LOGI(TAG, "zone: engine %d KB, game %d KB, level %d KB, other tags %d KB; in blocks of 64 KB or more %d KB",
+                 atomic_load(&zone_engine) / 1024, atomic_load(&zone_game) / 1024, atomic_load(&zone_level) / 1024,
+                 atomic_load(&zone_other) / 1024, atomic_load(&zone_big) / 1024);
         q_snd_log();
         sdlog_sync();
         // FAT only records the size of a file when it is closed or synced:
@@ -135,7 +159,7 @@ int QG_Milliseconds(void) {
 
 static void game_task(void* arg) {
     (void)arg;
-    char* argv[8];
+    char* argv[24];
     int   argc   = 0;
     argv[argc++] = "quake2";
     argv[argc++] = "+set";
@@ -146,6 +170,12 @@ static void game_task(void* arg) {
         argv[argc++] = "game";
         argv[argc++] = game_dir;
     }
+#ifndef Q_RELEASE
+    // The words of an unattended run, split in place at the spaces.
+    for (char* word = strtok(autorun_args, " "); word != NULL && argc < 23; word = strtok(NULL, " ")) {
+        argv[argc++] = word;
+    }
+#endif
     argv[argc] = NULL;
 
     ESP_LOGI(TAG, "Starting Quake II, data in %s%s%s", Q_DATA_DIR, game_dir[0] ? ", game " : "", game_dir);
@@ -159,6 +189,7 @@ static void game_task(void* arg) {
     int old_ms = Quake2_Milliseconds();
 #ifndef Q_RELEASE
     int measured_ms = old_ms;
+    const int autorun_end_ms = old_ms + (int)autorun_seconds * 1000;
 #endif
     for (;;) {
         if (atomic_load(&leave_asked)) {
@@ -184,6 +215,10 @@ static void game_task(void* arg) {
         if (now_ms - measured_ms >= 2000 || Quake2_Milliseconds() - now_ms > 1000) {
             measured_ms = Quake2_Milliseconds();
             measure_arena();
+        }
+        if (autorun && autorun_seconds > 0 && now_ms >= autorun_end_ms && !atomic_load(&leave_asked)) {
+            ESP_LOGI(TAG, "AUTORUN %u s are up", autorun_seconds);
+            atomic_store(&leave_asked, true);
         }
 #endif
     }
@@ -233,6 +268,11 @@ void q_tanmatsu_quit(void) {
     fflush(stdout);
     fflush(stderr);
     fsync(fileno(stdout));
+#ifndef Q_RELEASE
+    if (autorun) {
+        ESP_LOGI(TAG, "AUTORUN done");
+    }
+#endif
     sdlog_stop();
     bsp_device_restart_to_launcher();
     for (;;) {

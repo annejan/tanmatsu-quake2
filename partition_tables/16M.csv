@@ -1,9 +1,16 @@
 # ESP-IDF Partition Table
+# Only the size check of the build uses this table: an app is not flashed,
+# it goes into AppFS over badgelink, and the badge keeps the launcher's own
+# table. That table has two 2048K app slots, and the build refuses an image
+# that fits in neither. Quake II with the game code of both mission packs is
+# bigger. The launcher's AppFS bootloader maps the first 50 64K pages of an
+# app to load it (badgeteam/appfs src/appfs.c, appfsBlMmap, "i < 50"): a
+# bigger image does not start (tanmatsu-scummvm, 2026-12-07). So the one
+# slot here is 50 pages: 3200K. After tanmatsu-scummvm's table.
 # Name,   Type, SubType, Offset,   Size,   Flags
 nvs,	data,	nvs,	0x19000,	16K,
 otadata,	data,	ota,	0x1D000,	8K,
 phy_init,	data,	phy,	0x1F000,	4K,
-ota_0,	0,	ota_0,	0x20000,	2048K,
-ota_1,	0,	ota_1,	0x220000,	2048K,
-appfs,	0x43,	3,	0x420000,	8192K,
-locfd,	data,	fat,	0xC20000,	3968K,
+ota_0,	0,	ota_0,	0x20000,	3200K,
+appfs,	0x43,	3,	0x340000,	8192K,
+locfd,	data,	fat,	0xB40000,	3968K,

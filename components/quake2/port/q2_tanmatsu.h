@@ -32,6 +32,14 @@ extern "C" {
 // read it. Sys_Error() calls it when the game has to stop.
 void q_tanmatsu_start(const char* game, void (*show_error)(const char* message));
 
+#ifndef Q_RELEASE
+// An unattended run (main.c, Q_DATA_DIR "/autorun.txt"), set before
+// q_tanmatsu_start(): `args` are more words for the engine's command line
+// ("+map base1"), and after `seconds` of play the game leaves as by the
+// power button. The console gets "AUTORUN done" when the log is on the card.
+void q_tanmatsu_autorun(const char* args, unsigned seconds);
+#endif
+
 // Goes back to the launcher at once. Does not return.
 void q_tanmatsu_quit(void) __attribute__((noreturn));
 
@@ -69,6 +77,7 @@ void q_snd_log(void);
 int q_snd_cache_bytes(void);
 int q_image_bytes(void);
 int q_surfcache_bytes(void);
+void q_zone_bytes(int* engine, int* game, int* level, int* other, int* big);
 
 #ifdef __cplusplus
 }

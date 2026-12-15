@@ -92,6 +92,16 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2025 BitsForPeople", "2026 Alejandro Villegas Alonso"]
 SPDX-License-Identifier = "GPL-2.0-only"
 
+# The game code of the mission packs, The Reckoning (xatrix) and Ground Zero
+# (rogue): Yamagi Quake II's, unchanged submodules. The sources carry id's
+# GPL header (version 2 or any later version) without SPDX tags. Their
+# shared/rand.c says "Public domain"; the app does not build it.
+[[annotations]]
+path = ["components/quake2_xatrix/xatrix/**", "components/quake2_rogue/rogue/**"]
+precedence = "override"
+SPDX-FileCopyrightText = ["1997-2001 Id Software, Inc.", "ZeniMax Media Inc.", "Yamagi Burmeister and the Yamagi Quake II contributors"]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
 # USB HID host for mice and keyboards, from tanmatsu-lara. The sources carry
 # their own SPDX headers.
 [[annotations]]

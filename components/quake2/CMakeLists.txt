@@ -19,12 +19,14 @@
 #    (port/q2_files.c);
 #  - p4_memcpy() and p4_memset() are the C library's (components/p4_memcpy
 #    of this repository, not of the submodule: its code has no licence);
-#  - client/snd_mix.c and qcommon/cmodel.c are built from copies with a
-#    fix each (below);
-#  - Q_MapLoading() is wrapped (port/q2_map.c), and FS_LoadFile()
-#    (port/q2_bigfile.c);
+#  - client/snd_mix.c, client/snd_mem.c and qcommon/cmodel.c are built
+#    from copies with a fix each (below);
+#  - Q_MapLoading() is wrapped (port/q2_map.c), and FS_LoadFile() and
+#    Hunk_Begin() (port/q2_bigfile.c);
 #  - other/q_hunk.c is built from a copy with a larger pool (below);
-#  - the arena is 15 MB instead of 16 (QUAKE_MEMSIZE, below).
+#  - the arena is 15 MB instead of 16 (QUAKE_MEMSIZE, below);
+#  - Sys_GetGameAPI() is wrapped (port/q2_game.c) to start the game code
+#    of a mission pack: components/quake2_xatrix and components/quake2_rogue.
 #
 # port_esp32.c, the engine's video driver and porting glue, is built as it
 # is: it draws 320x240 pictures, which port/display.c scales by 2.
@@ -47,7 +49,7 @@ set(engine_srcs
     client/cl_inv.c client/cl_main.c client/cl_newfx.c client/cl_parse.c
     client/cl_pred.c client/cl_scrn.c client/cl_tent.c client/cl_view.c
     client/console.c client/keys.c client/menu.c client/qmenu.c
-    client/snd_dma.c client/snd_mem.c
+    client/snd_dma.c
     server/sv_ccmds.c server/sv_ents.c server/sv_game.c server/sv_init.c
     server/sv_main.c server/sv_send.c server/sv_user.c server/sv_world.c
     qcommon/cmd.c qcommon/common.c qcommon/crc.c
@@ -84,6 +86,28 @@ configure_file(${snd_mix_src} ${snd_mix_copy}.in COPYONLY)  # reconfigure when i
 file(WRITE ${snd_mix_copy} "${snd_mix_text}")
 list(APPEND engine_srcs ${snd_mix_copy})
 
+# client/snd_mem.c, with the zone block of a sound as large as what is
+# stored in it. S_LoadSound() takes the size from the file's sample width,
+# but ResampleSfx() stores 1 byte a sample when s_loadas8bit is 1, which is
+# Quake II's default: a 16-bit file left half of its block unused, as in
+# id's source. Nearly every sound of the game and the packs is 16-bit at
+# 22050 Hz. On rhangar1 (Ground Zero) the zone grew to 11.3 MB of the 15 MB
+# arena while the map loaded, and its textures no longer fitted (the
+# badge, build 13, 2026-12-15). The copy is made at configure time, and the
+# build stops when the line is not found, after a submodule update.
+set(snd_mem_src ${E}/client/snd_mem.c)
+set(snd_mem_copy ${CMAKE_CURRENT_BINARY_DIR}/snd_mem.c)
+file(READ ${snd_mem_src} snd_mem_text)
+set(old "len = len * info.width * info.channels;")
+string(FIND "${snd_mem_text}" "${old}" at)
+if(at EQUAL -1)
+    message(FATAL_ERROR "client/snd_mem.c changed: '${old}' is not there. Check the fix in components/quake2/CMakeLists.txt.")
+endif()
+string(REPLACE "${old}" "len = len * (s_loadas8bit->value ? 1 : info.width) * info.channels;  // components/quake2/CMakeLists.txt" snd_mem_text "${snd_mem_text}")
+configure_file(${snd_mem_src} ${snd_mem_copy}.in COPYONLY)  # reconfigure when it changes
+file(WRITE ${snd_mem_copy} "${snd_mem_text}")
+list(APPEND engine_srcs ${snd_mem_copy})
+
 # qcommon/cmodel.c, the server's copy of the map, with other limits for its
 # tables (static, in PSRAM). ESP32_QUAKE2 halved id's limits in
 # qcommon/qfiles.h. Two maps of the game have more brush sides than that:
@@ -96,10 +120,10 @@ list(APPEND engine_srcs ${snd_mix_copy})
 #   planes      17816 (xswamp)   limit 32768 -> 20480  -240 KB
 #   nodes        9507 (xswamp)   limit 32768 -> 12288  -246 KB
 #   leafs        9542 (xswamp)   limit 32768 -> 12288  -320 KB
+#   visibility 826503 (xreactor) limit 0x80000 -> 0xD0000  +320 KB
+#   texinfo      5313 (rammo2)   limit  4096 ->  5632   +86 KB
 # The renderer loads the map itself (ref_soft/r_model.c, into the hunk) and
-# does not use these limits. Not changed here, for the mission packs later:
-# visibility (xreactor has 826503 bytes, limit 524288) and texinfo (rammo2
-# has 5313, limit 4096). The limits are set after the includes, so only
+# does not use these limits. The limits are set after the includes, so only
 # this file's tables change; the build stops when the include is not found.
 set(cmodel_src ${E}/qcommon/cmodel.c)
 set(cmodel_copy ${CMAKE_CURRENT_BINARY_DIR}/cmodel.c)
@@ -119,18 +143,25 @@ string(REPLACE "${cmodel_anchor}" "${cmodel_anchor}
 #define MAX_MAP_NODES 12288
 #undef MAX_MAP_LEAFS
 #define MAX_MAP_LEAFS 12288
+#undef MAX_MAP_VISIBILITY
+#define MAX_MAP_VISIBILITY 0xD0000
+#undef MAX_MAP_TEXINFO
+#define MAX_MAP_TEXINFO 5632
 " cmodel_text "${cmodel_text}")
 configure_file(${cmodel_src} ${cmodel_copy}.in COPYONLY)  # reconfigure when it changes
 file(WRITE ${cmodel_copy} "${cmodel_text}")
 list(APPEND engine_srcs ${cmodel_copy})
 
 # other/q_hunk.c, the renderer's model memory: a static pool in PSRAM of
-# 7.5 MB instead of 7. A map file goes to its top while it loads
-# (port/q2_bigfile.c), and the world takes Hunk_Begin(4 MB) under it: the
-# largest map file of the game, space.bsp, is 3.1 MB, so 7 MB was 100 KB
-# short. The half MB comes from the arena (QUAKE_MEMSIZE, below).
+# 8.5 MB instead of 7. A map file goes to its top while it loads
+# (port/q2_bigfile.c), and the world goes under it: about as large as the
+# file. The largest map file of the game, space.bsp, is 3.1 MB, and 7 MB
+# was 100 KB short; the half MB came from the arena (QUAKE_MEMSIZE, below).
+# The mission packs' largest, rhangar1.bsp, is 3.98 MB, with a world of
+# about 4.15 MB: one MB more, from the PSRAM heap, which had 2.0 MB free
+# while it loaded (the badge, build 11, 2026-12-15).
 # port/q2_bigfile.c gets the same size.
-set(hunk_pool_size "(15*512*1024)")
+set(hunk_pool_size "(17*512*1024)")
 set(hunk_src ${E}/other/q_hunk.c)
 set(hunk_copy ${CMAKE_CURRENT_BINARY_DIR}/q_hunk.c)
 file(READ ${hunk_src} hunk_text)
@@ -164,7 +195,7 @@ set(port_srcs
     port/display.c
     port/q2_cd.c
     port/q2_files.c
-    port/q2_bigfile.c port/q2_input.c port/q2_map.c port/q2_memstat.c
+    port/q2_bigfile.c port/q2_game.c port/q2_input.c port/q2_map.c port/q2_memstat.c
     port/q2_snd.c
     port/q2_sys.c
     port/q2_tanmatsu.c
@@ -192,6 +223,8 @@ idf_component_register(
         freertos
         lwip
         p4_memcpy
+        quake2_rogue
+        quake2_xatrix
 )
 
 # The engine includes its headers from its source folder ("client/keys.h",
@@ -218,6 +251,7 @@ set_source_files_properties(${ref_soft_srcs} PROPERTIES COMPILE_OPTIONS
 # The copy of snd_mix.c includes "client.h" and "snd_loc.h" from its own
 # folder, which is now another one.
 set_property(SOURCE ${snd_mix_copy} APPEND PROPERTY COMPILE_OPTIONS "-iquote${E}/client")
+set_property(SOURCE ${snd_mem_copy} APPEND PROPERTY COMPILE_OPTIONS "-iquote${E}/client")
 set_property(SOURCE ${cmodel_copy} APPEND PROPERTY COMPILE_OPTIONS "-iquote${E}/qcommon")
 set_property(SOURCE ${hunk_copy} APPEND PROPERTY COMPILE_OPTIONS "-iquote${E}/other")
 set_property(SOURCE port/q2_bigfile.c APPEND PROPERTY COMPILE_DEFINITIONS "Q2_HUNK_POOL_SIZE=${hunk_pool_size}")
@@ -244,7 +278,9 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=fopen"
     "-Wl,--wrap=fclose"
     "-Wl,--wrap=Q_MapLoading"
-    "-Wl,--wrap=FS_LoadFile")
+    "-Wl,--wrap=FS_LoadFile"
+    "-Wl,--wrap=Hunk_Begin"
+    "-Wl,--wrap=Sys_GetGameAPI")
 
 if(NOT Q_RELEASE)
     # port/crashlog.c keeps the registers of a crash for the next run.
