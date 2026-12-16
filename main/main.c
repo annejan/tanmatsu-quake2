@@ -127,12 +127,20 @@ static void fatal_message(const char* message) {
     bsp_device_restart_to_launcher();
 }
 
+// How many files can be open on the card at the same time. The BSP's default
+// is 10, and a mission pack came past it: the engine's and q2_files.c's
+// handles of the four PAKs (up to 12), the music track, and in a debug build
+// the log and stdout. A savegame's copy opens two more, and without them the
+// engine skips the file and says nothing. A free place costs only a few
+// dozen bytes: FatFs takes a file's buffer when it opens the file.
+#define MAX_OPEN_FILES 20
+
 // The BSP owns the SD card. A card that was busy in the launcher a moment ago
 // can need a second try.
 static esp_err_t mount_sd_card(void) {
     esp_err_t err = ESP_FAIL;
     for (int attempt = 0; attempt < 3; attempt++) {
-        err = bsp_storage_mount(BSP_STORAGE_TYPE_SDCARD, Q_SD_MOUNT);
+        err = bsp_storage_mount_advanced(BSP_STORAGE_TYPE_SDCARD, Q_SD_MOUNT, MAX_OPEN_FILES, false);
         if (err == ESP_OK) {
             return ESP_OK;
         }

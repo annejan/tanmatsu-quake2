@@ -5,7 +5,7 @@ PORT ?= /dev/ttyACM0
 # Application metadata (see metadata/metadata.json)
 APP_SLUG ?= com.annejan.quake2
 APP_TITLE ?= Quake II
-APP_REVISION ?= 2
+APP_REVISION ?= 3
 APP_DIR ?= /int/apps/$(APP_SLUG)
 
 # Build parameters
