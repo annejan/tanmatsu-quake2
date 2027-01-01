@@ -2,9 +2,9 @@
 
 ## 0.3.0
 
-- A USB gamepad plays the whole game and both mission packs: the left stick walks, the right stick looks, R2 fires, and all menus, the
+- A USB gamepad plays the game: the left stick walks, the right stick looks, R2 fires, and all menus, the
   inventory and the list of games work with it. The table is in `README.md`. Settings of an older version stay as they are, and the gamepad's
-  buttons are added to them.
+  buttons are added to them. It was not tried in the mission packs yet.
 - The sound starts at the volume that you set in the launcher. The volume keys change it until you leave the game, as before.
 - A game that hangs for a minute goes back to the launcher. The next start writes what is known about that, or about a crash, to
   `/quake2/crash.txt`.
