@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "badge_hid_host.h"
+#include "esp_log.h"
 #include "esp_timer.h"
 
 #define TRIGGER      60  // of 255: from here a trigger is a pressed button
@@ -25,10 +26,32 @@ static atomic_uint now_down, pressed;      // the buttons as they are, and all t
 static atomic_uint sticks = 0x80808080u;  // four bytes
 static int         sent[PAD_BUTTONS];     // what each button was sent as
 
+#ifndef Q_RELEASE
+// Test builds say what the pad does, and what the game gets for it.
+static const char* const names[PAD_BUTTONS] = {
+    [PAD_A] = "A",   [PAD_B] = "B",   [PAD_X] = "X",   [PAD_Y] = "Y",   [PAD_L1] = "L1",     [PAD_R1] = "R1",       [PAD_L2] = "L2",     [PAD_R2] = "R2",
+    [PAD_L3] = "L3", [PAD_R3] = "R3", [PAD_UP] = "UP", [PAD_DOWN] = "DOWN", [PAD_LEFT] = "LEFT", [PAD_RIGHT] = "RIGHT", [PAD_BACK] = "BACK", [PAD_START] = "START",
+};
+static void log_key(int button, int key, bool down) {
+    ESP_LOGI("PAD", "key %d %s (%s)", key, down ? "down" : "up", names[button]);
+}
+static void log_buttons(unsigned before, unsigned now, const gamepad_report_t* g) {
+    for (int i = 0; i < PAD_BUTTONS; i++) {
+        if ((before ^ now) >> i & 1) {
+            ESP_LOGI("PAD", "%s %s; triggers %d %d, buttons %08x", names[i], now >> i & 1 ? "down" : "up", g ? g->lt : 0, g ? g->rt : 0,
+                     g ? (unsigned)g->usage_buttons : 0u);
+        }
+    }
+}
+#else
+#define log_key(button, key, down)
+#define log_buttons(before, now, g)
+#endif
+
 static void sample(const gamepad_report_t* g) {
     atomic_store(&there, g != NULL);
     if (g == NULL) {
-        atomic_store(&now_down, 0);
+        log_buttons(atomic_exchange(&now_down, 0), 0, NULL);
         atomic_store(&sticks, 0x80808080u);
         return;
     }
@@ -50,7 +73,7 @@ static void sample(const gamepad_report_t* g) {
     for (int i = 0; i < PAD_BUTTONS; i++) {
         bits |= (unsigned)down[i] << i;
     }
-    atomic_store(&now_down, bits);
+    log_buttons(atomic_exchange(&now_down, bits), bits, g);
     atomic_fetch_or(&pressed, bits);
     atomic_store(&sticks, (unsigned)g->lx | (unsigned)g->ly << 8 | (unsigned)g->rx << 16 | (unsigned)g->ry << 24);
 }
@@ -96,6 +119,7 @@ void usb_pad_keys(const int keys[PAD_BUTTONS], bool menu, void (*key)(int key, b
         const bool down = held >> i & 1;
         if (sent[i] != 0 && !down) {
             if (sent[i] != DEAD_KEY) {
+                log_key(i, sent[i], false);
                 key(sent[i], false);
             }
             sent[i] = 0;
@@ -105,8 +129,10 @@ void usb_pad_keys(const int keys[PAD_BUTTONS], bool menu, void (*key)(int key, b
             next[i] = time + REPEAT_EVERY;
         } else if (sent[i] == 0 && (hit >> i & 1)) {
             if (keys[i] != 0) {
+                log_key(i, keys[i], true);
                 key(keys[i], true);
                 if (!down) {
+                    log_key(i, keys[i], false);
                     key(keys[i], false);
                 }
             }

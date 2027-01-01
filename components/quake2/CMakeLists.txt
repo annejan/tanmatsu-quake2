@@ -232,6 +232,7 @@ idf_component_register(
         quake2_xatrix
         tpk_badge_hid
         tpk_crashlog
+    LDFRAGMENTS linker.lf
 )
 
 # The engine includes its headers from its source folder ("client/keys.h",

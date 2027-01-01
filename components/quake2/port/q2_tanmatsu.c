@@ -108,9 +108,10 @@ static void heartbeat_task(void* arg) {
     (void)arg;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(2000));
-        ESP_LOGI(TAG, "alive: internal %u free (largest %u), PSRAM %u free (largest %u), game stack %u bytes left",
+        ESP_LOGI(TAG, "alive: internal %u free (largest %u, least %u), PSRAM %u free (largest %u), game stack %u bytes left",
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
                  game_handle ? (unsigned)uxTaskGetStackHighWaterMark(game_handle) : 0u);

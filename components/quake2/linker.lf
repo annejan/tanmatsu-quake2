@@ -1,0 +1,15 @@
+# The engine's static data stays in internal RAM, but for the menus: their
+# 22 KB are read only while a menu is open, and the load of a level and the
+# USB host need the room. Needs CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y.
+
+[scheme:q2_extram_bss]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:quake2]
+archive: libquake2.a
+entries:
+    if ESP_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        menu (q2_extram_bss)
+        vid_menu (q2_extram_bss)

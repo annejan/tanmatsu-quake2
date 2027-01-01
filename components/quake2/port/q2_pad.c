@@ -109,6 +109,16 @@ void q_pad_frame(void (*key)(int key, bool down)) {
 void __real_IN_Move(usercmd_t* cmd);
 void __wrap_IN_Move(usercmd_t* cmd) {
     __real_IN_Move(cmd);
+#ifndef Q_RELEASE
+    extern kbutton_t in_attack, in_up;
+    static int       before;
+    const int        now = (in_attack.state & 3 ? 1 : 0) | (cmd->upmove > 0 ? 2 : 0) | (cmd->upmove < 0 ? 4 : 0);
+    if (now != before) {
+        ESP_LOGI("PAD", "the game:%s%s%s; +attack held by keys %d %d, +moveup by %d %d", now & 1 ? " fire" : "", now & 2 ? " jump" : "",
+                 now & 4 ? " crouch" : "", in_attack.down[0], in_attack.down[1], in_up.down[0], in_up.down[1]);
+        before = now;
+    }
+#endif
     float s[4];
     usb_pad_sticks(s);
     if (cls.key_dest != key_game) {
