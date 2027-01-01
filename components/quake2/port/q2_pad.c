@@ -10,6 +10,8 @@
 
 #include <stdbool.h>
 
+#include "esp_log.h"
+
 #include "autorun.h"
 #include "q2_tanmatsu.h"
 #include "usb_pad.h"
@@ -105,19 +107,34 @@ void q_pad_frame(void (*key)(int key, bool down)) {
     usb_pad_keys(keys, !play && !grab, key);
 }
 
+#ifndef Q_RELEASE
+// Test builds say when the game starts or stops to fire, to jump and to
+// crouch: the engine's two buttons with the keys that hold them, the move that
+// went to the server last, and whether the player goes up.
+static void log_game(void) {
+    extern kbutton_t in_attack, in_up, in_down;
+    extern void      usb_pad_log_early(void);
+    usb_pad_log_early();
+    static int       before;
+    const usercmd_t* sent = &cl.cmds[(cls.netchan.outgoing_sequence - 1) & (CMD_BACKUP - 1)];
+    const bool       up   = cl.frame.playerstate.pmove.velocity[2] > 100 * 8;
+    const int now = (in_attack.state & 3) | (in_up.state & 1) << 2 | (in_down.state & 1) << 3 | (sent->buttons & BUTTON_ATTACK ? 16 : 0) |
+                    (sent->upmove > 0 ? 32 : 0) | (sent->upmove < 0 ? 64 : 0) | (up ? 128 : 0);
+    if (now != before) {
+        ESP_LOGI("PAD", "game: +attack %d by %d %d, +moveup %d by %d %d, +movedown %d; sent: buttons %d, upmove %d%s", in_attack.state,
+                 in_attack.down[0], in_attack.down[1], in_up.state, in_up.down[0], in_up.down[1], in_down.state, sent->buttons, sent->upmove,
+                 up ? "; the player goes UP" : "");
+        before = now;
+    }
+}
+#endif
+
 // The engine calls this for each move that it sends (-Wl,--wrap=IN_Move).
 void __real_IN_Move(usercmd_t* cmd);
 void __wrap_IN_Move(usercmd_t* cmd) {
     __real_IN_Move(cmd);
 #ifndef Q_RELEASE
-    extern kbutton_t in_attack, in_up;
-    static int       before;
-    const int        now = (in_attack.state & 3 ? 1 : 0) | (cmd->upmove > 0 ? 2 : 0) | (cmd->upmove < 0 ? 4 : 0);
-    if (now != before) {
-        ESP_LOGI("PAD", "the game:%s%s%s; +attack held by keys %d %d, +moveup by %d %d", now & 1 ? " fire" : "", now & 2 ? " jump" : "",
-                 now & 4 ? " crouch" : "", in_attack.down[0], in_attack.down[1], in_up.down[0], in_up.down[1]);
-        before = now;
-    }
+    log_game();
 #endif
     float s[4];
     usb_pad_sticks(s);

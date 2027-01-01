@@ -71,6 +71,10 @@ int      audio_get_volume(void) { return 0; }
 bool     usb_mouse_poll(int* dx, int* dy, int* wheel, uint8_t* buttons) { (void)dx, (void)dy, (void)wheel, (void)buttons; return false; }
 void     badge_hid_get_state(badge_hid_state_t* out) { memset(out, 0, sizeof *out); }
 
+esp_err_t __real_hid_host_device_start(hid_host_device_handle_t h) { (void)h; return ESP_OK; }
+esp_err_t hid_host_device_get_params(hid_host_device_handle_t h, hid_host_dev_params_t* p) { (void)h, (void)p; return ESP_OK; }
+mouse_report_t __real_handle_mouse_event(const uint8_t* d, int n) { (void)d, (void)n; return (mouse_report_t){0}; }
+
 // The ways out
 static bool leave;
 void q_tanmatsu_set_exiting(void) {}

@@ -33,6 +33,7 @@
 #include <string.h>
 
 #include "bsp/input.h"
+#include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -329,6 +330,14 @@ static void drain_task(void* arg) {
         if (xQueueReceive(bsp_queue, &event, pdMS_TO_TICKS(10)) != pdTRUE) {
             continue;
         }
+#ifndef Q_RELEASE
+        // Keys that come beside the gamepad: does something else press them?
+        if (event.type == INPUT_EVENT_TYPE_SCANCODE) {
+            ESP_LOGI("PAD", "the BSP's queue: scancode %lx", (unsigned long)event.args_scancode.scancode);
+        } else if (event.type == INPUT_EVENT_TYPE_NAVIGATION) {
+            ESP_LOGI("PAD", "the BSP's queue: navigation key %d %s", (int)event.args_navigation.key, event.args_navigation.state ? "down" : "up");
+        }
+#endif
         bool wanted = false;
         switch (event.type) {
             case INPUT_EVENT_TYPE_SCANCODE: wanted = true; break;

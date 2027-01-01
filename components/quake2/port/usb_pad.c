@@ -35,6 +35,9 @@ static const char* const names[PAD_BUTTONS] = {
 static void log_key(int button, int key, bool down) {
     ESP_LOGI("PAD", "key %d %s (%s)", key, down ? "down" : "up", names[button]);
 }
+static void log_there(bool is) {
+    ESP_LOGI("PAD", "%s", is ? "the pad is there" : "the pad is gone");
+}
 static void log_buttons(unsigned before, unsigned now, const gamepad_report_t* g) {
     for (int i = 0; i < PAD_BUTTONS; i++) {
         if ((before ^ now) >> i & 1) {
@@ -46,10 +49,13 @@ static void log_buttons(unsigned before, unsigned now, const gamepad_report_t* g
 #else
 #define log_key(button, key, down)
 #define log_buttons(before, now, g)
+#define log_there(is)
 #endif
 
 static void sample(const gamepad_report_t* g) {
-    atomic_store(&there, g != NULL);
+    if (atomic_exchange(&there, g != NULL) != (g != NULL)) {
+        log_there(g != NULL);
+    }
     if (g == NULL) {
         log_buttons(atomic_exchange(&now_down, 0), 0, NULL);
         atomic_store(&sticks, 0x80808080u);

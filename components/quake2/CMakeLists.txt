@@ -209,7 +209,7 @@ set(port_srcs
 )
 if(NOT Q_RELEASE)
     # Test runs from a script on the card, with a made-up gamepad
-    list(APPEND port_srcs port/autorun.c port/usb_pad_test.c)
+    list(APPEND port_srcs port/autorun.c port/usb_pad_test.c port/usb_pad_log.c)
 endif()
 
 idf_component_register(
@@ -290,3 +290,11 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=Hunk_Begin"
     "-Wl,--wrap=Sys_GetGameAPI"
     "-Wl,--wrap=IN_Move")
+if(NOT Q_RELEASE)
+    # port/usb_pad_log.c
+    target_link_options(${COMPONENT_LIB} INTERFACE
+        "-Wl,--wrap=hid_host_device_start"
+        "-Wl,--wrap=decode_descriptor_register_driver"
+        "-Wl,--wrap=handle_gamepad_event"
+        "-Wl,--wrap=handle_mouse_event")
+endif()

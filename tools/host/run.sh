@@ -37,9 +37,9 @@ for name in $(list engine_srcs "") client/snd_mix.c client/snd_mem.c qcommon/cmo
     [ "$object" -nt "$engine/$name" ] || gcc "${flags[@]}" "${old[@]}" -DQUAKE_MEMSIZE="(32*1024*1024)" -c "$engine/$name" -o "$object"
 done
 gcc "${flags[@]}" "${old[@]}" -c "$port/q2_menu.c" -o "$out/q2_menu.o"
-wrap=IN_Move,--wrap=Sys_Error,--wrap=Sys_Quit,--wrap=Sys_FindFirst,--wrap=Sys_FindNext,--wrap=Sys_FindClose
+wrap=IN_Move,--wrap=handle_gamepad_event,--wrap=decode_descriptor_register_driver,--wrap=Sys_Error,--wrap=Sys_Quit,--wrap=Sys_FindFirst,--wrap=Sys_FindNext,--wrap=Sys_FindClose
 gcc "${flags[@]}" -Wall -Wno-unused -Wl,--wrap=$wrap -o "$out/quake2" \
-    "$root/tools/host/main.c" "$port"/{autorun,usb_pad,usb_pad_test,q2_pad,q2_input,q2_sys,q2_vid}.c \
+    "$root/tools/host/main.c" "$port"/{autorun,usb_pad,usb_pad_test,usb_pad_log,q2_pad,q2_input,q2_sys,q2_vid}.c \
     "$kit/tpk_badge_hid/src/badge_hid_drivers.c" "$managed"/badgeteam__hid-host/src/hid_{gamepad,layout}.c "$out/q2_menu.o" "${objects[@]}" -lm
 cp "$script" "$data/autorun.txt"
 "$out/quake2" "$data" "$@"
