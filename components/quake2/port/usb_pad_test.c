@@ -19,8 +19,8 @@ static const uint8_t descriptor[] = {
     0x75, 0x04, 0x95, 0x01, 0x81, 0x03,
     0x05, 0x09, 0x19, 0x01, 0x29, 0x10, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x10, 0x81, 0x02, 0xC0};
 
-// A Stadia controller: report id 3, the buttons listed backwards, and the
-// triggers as brake, accelerator and the buttons 19 and 20.
+// A Stadia controller: report id 3, the buttons listed backwards, and each
+// trigger as an axis and a button: the left one is 20, the right one 19.
 static const uint8_t stadia[] = {
     0x05, 0x01, 0x09, 0x05, 0xa1, 0x01, 0x85, 0x03, 0x05, 0x01, 0x75, 0x04, 0x95, 0x01, 0x25, 0x07, 0x46, 0x3b, 0x01, 0x65, 0x14, 0x09, 0x39, 0x81, 0x42,
     0x45, 0x00, 0x65, 0x00, 0x75, 0x01, 0x95, 0x04, 0x81, 0x01, 0x05, 0x09, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x0f, 0x09, 0x12, 0x09, 0x11, 0x09,
@@ -32,11 +32,15 @@ static const uint8_t stadia[] = {
     0xff, 0xff, 0x00, 0x00, 0x91, 0x02, 0xc0};
 static const uint8_t stadia_order[15] = {18, 17, 20, 19, 13, 12, 11, 15, 14, 8, 7, 5, 4, 2, 1};
 
-// The same report as a Stadia controller sends it
+// The same report as a Stadia controller sends it: a trigger presses its
+// button from about a quarter of its way. The left one pulled through is
+// 03 08 04 00 80 80 80 80 ff 00 00, the right one 03 08 08 00 80 80 80 80 00 ff 00.
 static gamepad_report_t as_stadia(const uint8_t r[9]) {
     uint8_t s[11] = {3, r[6] > 7 ? 8 : r[6], 0, 0, r[0], r[1], r[2], r[3], r[4], r[5], 0};
+    if (r[4] >= 64) s[2] |= 0x04;
+    if (r[5] >= 64) s[2] |= 0x08;
     for (int i = 0; i < 15; i++) {
-        const int b = stadia_order[i] == 19 ? 9 : stadia_order[i] == 20 ? 10 : stadia_order[i];
+        const int b = stadia_order[i] == 20 ? 9 : stadia_order[i] == 19 ? 10 : stadia_order[i];
         if (b <= 16 && (r[7 + (b - 1) / 8] >> (b - 1) % 8 & 1)) s[2 + i / 8] |= 1u << i % 8;
     }
     return handle_gamepad_event(s, sizeof s);
