@@ -11,5 +11,5 @@ entries:
 archive: libquake2.a
 entries:
     if ESP_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
-        menu (q2_extram_bss)
+        q2_menu (q2_extram_bss)
         vid_menu (q2_extram_bss)
