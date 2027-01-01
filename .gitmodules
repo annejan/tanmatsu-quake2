@@ -7,3 +7,6 @@
 [submodule "components/quake2_rogue/rogue"]
 	path = components/quake2_rogue/rogue
 	url = https://github.com/yquake2/rogue
+[submodule "port-kit"]
+	path = port-kit
+	url = https://github.com/annejan/tanmatsu-port-kit

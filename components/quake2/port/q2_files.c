@@ -14,7 +14,7 @@
 // wants right after the open, so a handle from the pool needs nothing else.
 // Every other file goes to the real fopen() and fclose().
 //
-// Each open also counts as progress for the stall detector (crashlog.c): a
+// Each open also counts as progress for the stall detector (tpk_crashlog): a
 // level that loads draws no frames for a while.
 //
 // Only the game task opens PAK files, so the pool has no lock.
@@ -26,7 +26,7 @@
 
 #include "esp_log.h"
 
-#include "crashlog.h"
+#include "tpk_crashlog.h"
 
 static const char TAG[] = "q2_files";
 
@@ -56,7 +56,7 @@ static bool is_pak_read(const char* path, const char* mode) {
 }
 
 FILE* __wrap_fopen(const char* path, const char* mode) {
-    crashlog_progress();
+    tpk_crashlog_progress();
     if (!is_pak_read(path, mode)) {
         return __real_fopen(path, mode);
     }

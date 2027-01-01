@@ -21,6 +21,8 @@
 #    of this repository, not of the submodule: its code has no licence);
 #  - client/snd_mix.c, client/snd_mem.c and qcommon/cmodel.c are built
 #    from copies with a fix each (below);
+#  - client/menu.c is built through port/q2_menu.c, which adds a function;
+#  - IN_Move() is wrapped (port/q2_pad.c): the gamepad's sticks;
 #  - Q_MapLoading() is wrapped (port/q2_map.c), and FS_LoadFile() and
 #    Hunk_Begin() (port/q2_bigfile.c);
 #  - other/q_hunk.c is built from a copy with a larger pool (below);
@@ -48,7 +50,7 @@ set(engine_srcs
     client/cl_cin.c client/cl_ents.c client/cl_fx.c client/cl_input.c
     client/cl_inv.c client/cl_main.c client/cl_newfx.c client/cl_parse.c
     client/cl_pred.c client/cl_scrn.c client/cl_tent.c client/cl_view.c
-    client/console.c client/keys.c client/menu.c client/qmenu.c
+    client/console.c client/keys.c client/qmenu.c
     client/snd_dma.c
     server/sv_ccmds.c server/sv_ents.c server/sv_game.c server/sv_init.c
     server/sv_main.c server/sv_send.c server/sv_user.c server/sv_world.c
@@ -191,11 +193,11 @@ list(TRANSFORM game_srcs PREPEND ${E}/game/)
 set(port_srcs
     port/audio.c
     port/cd_ogg.c
-    port/crashlog.c
     port/display.c
     port/q2_cd.c
     port/q2_files.c
     port/q2_bigfile.c port/q2_game.c port/q2_input.c port/q2_map.c port/q2_memstat.c
+    port/q2_menu.c port/q2_pad.c
     port/q2_snd.c
     port/q2_sys.c
     port/q2_tanmatsu.c
@@ -203,15 +205,18 @@ set(port_srcs
     port/sdlog.c
     port/stb_vorbis.c
     port/usb_mouse.c
+    port/usb_pad.c
 )
+if(NOT Q_RELEASE)
+    # Test runs from a script on the card, with a made-up gamepad
+    list(APPEND port_srcs port/autorun.c port/usb_pad_test.c)
+endif()
 
 idf_component_register(
     SRCS ${engine_srcs} ${ref_soft_srcs} ${game_srcs} ${port_srcs}
     INCLUDE_DIRS port
     PRIV_REQUIRES
         badge-bsp
-        badge_hid
-        bootloader_support
         esp_driver_i2s
         esp_driver_ppa
         esp_lcd
@@ -225,6 +230,8 @@ idf_component_register(
         p4_memcpy
         quake2_rogue
         quake2_xatrix
+        tpk_badge_hid
+        tpk_crashlog
 )
 
 # The engine includes its headers from its source folder ("client/keys.h",
@@ -243,7 +250,7 @@ target_compile_options(${COMPONENT_LIB} PRIVATE "-fno-strict-aliasing")
 # The engine: no warnings, and the old ways of C that newer compilers stop at
 # are allowed.
 set(old_c "-w;-Wno-error=implicit-function-declaration;-Wno-error=int-conversion;-Wno-error=incompatible-pointer-types;-fno-strict-aliasing")
-set_source_files_properties(${engine_srcs} ${game_srcs} PROPERTIES COMPILE_OPTIONS "${old_c}")
+set_source_files_properties(${engine_srcs} ${game_srcs} port/q2_menu.c PROPERTIES COMPILE_OPTIONS "${old_c}")
 # The renderer is the hot path: upstream builds it with these flags.
 set_source_files_properties(${ref_soft_srcs} PROPERTIES COMPILE_OPTIONS
     "${old_c};-O3;-funroll-loops;-fno-math-errno;-fno-stack-protector")
@@ -280,9 +287,5 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=Q_MapLoading"
     "-Wl,--wrap=FS_LoadFile"
     "-Wl,--wrap=Hunk_Begin"
-    "-Wl,--wrap=Sys_GetGameAPI")
-
-if(NOT Q_RELEASE)
-    # port/crashlog.c keeps the registers of a crash for the next run.
-    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")
-endif()
+    "-Wl,--wrap=Sys_GetGameAPI"
+    "-Wl,--wrap=IN_Move")

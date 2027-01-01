@@ -6,6 +6,7 @@ version = 1
 # a whole under the GPL version 2. The root LICENSE file explains this and
 # has the text.
 # Source files carry their own SPDX headers; this file covers the rest.
+# port-kit is another repository, with a REUSE.toml of its own.
 #
 # When more than one entry matches a file, the last one counts. So the
 # entries go from the whole to the part.
@@ -18,6 +19,7 @@ path = [
     "components/quake2/**",
     "tools/**",
     "README.md",
+    "CHANGELOG.md",
     "REUSE.toml",
     ".gitmodules",
     ".github/**",
@@ -101,14 +103,6 @@ path = ["components/quake2_xatrix/xatrix/**", "components/quake2_rogue/rogue/**"
 precedence = "override"
 SPDX-FileCopyrightText = ["1997-2001 Id Software, Inc.", "ZeniMax Media Inc.", "Yamagi Burmeister and the Yamagi Quake II contributors"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
-
-# USB HID host for mice and keyboards, from tanmatsu-lara. The sources carry
-# their own SPDX headers.
-[[annotations]]
-path = "components/badge_hid/**"
-precedence = "closest"
-SPDX-FileCopyrightText = "2025 Badge.Team"
-SPDX-License-Identifier = "MIT"
 
 # The build scaffolding comes from Nicolai Electronics' tanmatsu-template,
 # which is CC0-1.0.

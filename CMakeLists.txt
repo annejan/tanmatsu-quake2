@@ -1,4 +1,6 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.16)
+# tanmatsu-port-kit's components (the submodule port-kit/)
+set(EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/port-kit/components)
 # The engine's p4_memcpy() and p4_memset() come from components/p4_memcpy,
 # not from the submodule's component of that name: see p4_memcpy.h.
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

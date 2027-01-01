@@ -8,11 +8,12 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include "audio.h"
+#include "autorun.h"
 #include "bsp/device.h"
 #include "bsp/display.h"
 #include "bsp/input.h"
 #include "bsp/storage.h"
-#include "crashlog.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -23,6 +24,10 @@
 #include "pax_text.h"
 #include "sdlog.h"
 #include "q2_tanmatsu.h"
+#include "tpk_audio.h"
+#include "tpk_crashlog.h"
+#include "usb_mouse.h"
+#include "usb_pad.h"
 
 static char const TAG[] = "main";
 
@@ -98,31 +103,84 @@ static void show_screen(const char* message, const char* footer) {
     }
 }
 
+// The keys of these screens, from the badge, a USB keyboard or a USB gamepad.
+enum {
+    KEY_NONE,
+    KEY_UP,
+    KEY_DOWN,
+    KEY_START,
+    KEY_LEAVE,
+    KEY_OTHER,
+};
+
+static const int pad_keys[PAD_BUTTONS] = {
+    [PAD_A] = KEY_START, [PAD_B] = KEY_LEAVE, [PAD_X] = KEY_OTHER, [PAD_Y] = KEY_OTHER,
+    [PAD_START] = KEY_START, [PAD_BACK] = KEY_LEAVE, [PAD_UP] = KEY_UP, [PAD_DOWN] = KEY_DOWN,
+};
+static int pad_key;
+
+static void pad_event(int key, bool down) {
+    if (down) {
+        pad_key = key;
+    }
+}
+
+// What is held now, such as the key that started the app in the launcher, is
+// not an answer: waits a moment and forgets it.
+static void forget_keys(QueueHandle_t queue) {
+    vTaskDelay(pdMS_TO_TICKS(300));
+    xQueueReset(queue);
+    usb_pad_poll();
+    usb_pad_forget();
+}
+
+static int wait_for_key(QueueHandle_t queue) {
+    for (;;) {
+        bsp_input_event_t event;
+        const bool        got = xQueueReceive(queue, &event, pdMS_TO_TICKS(20)) == pdTRUE;
+        usb_pad_poll();
+        autorun_step();
+        pad_key = KEY_NONE;
+        usb_pad_keys(pad_keys, true, pad_event);
+        if (pad_key != KEY_NONE) {
+            usb_pad_forget();  // its release is not for the next screen
+            return pad_key;
+        }
+        if (!got) {
+            continue;
+        }
+        // One key is several events. The navigation events have all the keys
+        // of the list, and the three space bars each have their own.
+        if (event.type == INPUT_EVENT_TYPE_NAVIGATION && event.args_navigation.state) {
+            switch (event.args_navigation.key) {
+                case BSP_INPUT_NAVIGATION_KEY_UP: return KEY_UP;
+                case BSP_INPUT_NAVIGATION_KEY_DOWN: return KEY_DOWN;
+                case BSP_INPUT_NAVIGATION_KEY_RETURN:
+                case BSP_INPUT_NAVIGATION_KEY_SPACE_L:
+                case BSP_INPUT_NAVIGATION_KEY_SPACE_M:
+                case BSP_INPUT_NAVIGATION_KEY_SPACE_R: return KEY_START;
+                case BSP_INPUT_NAVIGATION_KEY_ESC: return KEY_LEAVE;
+                default: break;
+            }
+        }
+        // Every key sends a scancode when it goes down.
+        if (event.type == INPUT_EVENT_TYPE_SCANCODE && (event.args_scancode.scancode & BSP_INPUT_SCANCODE_RELEASE_MODIFIER) == 0) {
+            return KEY_OTHER;
+        }
+    }
+}
+
 // Shows a message on the panel until a key is pressed, then returns to the
 // launcher.
 static void fatal_message(const char* message) {
     ESP_LOGE(TAG, "%s", message);
-    show_screen(message, "Press any key to return to the launcher");
+    show_screen(message, "Press any key or button to return to the launcher");
 
     QueueHandle_t queue = NULL;
     if (bsp_input_get_queue(&queue) == ESP_OK) {
-        bsp_input_event_t event;
-        // A key that was down when the game stopped is released about now:
-        // that is not an answer. Nor is a USB mouse, which the player may
-        // still move: its buttons, its wheel and a quick move all come as
-        // navigation keys. Every key of the badge and of a USB keyboard
-        // sends a scancode when it goes down, and a mouse sends none.
-        vTaskDelay(pdMS_TO_TICKS(500));
-        xQueueReset(queue);
-        while (xQueueReceive(queue, &event, portMAX_DELAY) == pdTRUE) {
-            if (event.type == INPUT_EVENT_TYPE_KEYBOARD) {
-                break;
-            }
-            if (event.type == INPUT_EVENT_TYPE_SCANCODE &&
-                (event.args_scancode.scancode & BSP_INPUT_SCANCODE_RELEASE_MODIFIER) == 0) {
-                break;
-            }
-        }
+        autorun_screen("message");
+        forget_keys(queue);
+        wait_for_key(queue);
     }
     bsp_device_restart_to_launcher();
 }
@@ -155,35 +213,6 @@ static bool file_exists(const char* path) {
     return stat(path, &st) == 0 && !S_ISDIR(st.st_mode);
 }
 
-#ifndef Q_RELEASE
-// An unattended run: Q_DATA_DIR "/autorun.txt" has on line 1 the game folder
-// (baseq2, xatrix or rogue) and more words for the engine's command line
-// ("rogue +map base1"), on line 2 the seconds of play. The file is renamed
-// to autorun-done.txt before the run, so a crash cannot start it again.
-// After the port-game skill's tanmatsu `unattended.md`.
-static bool autorun_read(char* what, size_t size, unsigned* seconds) {
-    FILE* f = fopen(Q_DATA_DIR "/autorun.txt", "r");
-    if (f == NULL) {
-        return false;
-    }
-    char line[32] = "";
-    bool ok       = fgets(what, size, f) != NULL;
-    if (ok) {
-        what[strcspn(what, "\r\n")] = '\0';
-    }
-    if (!ok || fgets(line, sizeof(line), f) == NULL || sscanf(line, "%u", seconds) != 1) {
-        *seconds = 0;
-    }
-    fclose(f);
-    remove(Q_DATA_DIR "/autorun-done.txt");
-    rename(Q_DATA_DIR "/autorun.txt", Q_DATA_DIR "/autorun-done.txt");
-    if (ok) {
-        ESP_LOGI(TAG, "AUTORUN start: %s, %u s", what, *seconds);
-    }
-    return ok && what[0] != '\0';
-}
-#endif
-
 // Draws the list of games, with a mark at the one that Enter starts.
 static void show_games(const int* ids, int count, int selected) {
     pax_buf_t fb    = {0};
@@ -195,7 +224,7 @@ static void show_games(const int* ids, int count, int selected) {
             snprintf(line, sizeof(line), "%s %s", i == selected ? ">" : " ", games[ids[i]].title);
             pax_draw_text(&fb, i == selected ? 0xFFFFFFFF : 0xFF909090, pax_font_sky_mono, 24, 48, 130 + 40 * i, line);
         }
-        screen_end(&fb, h_res, v_res, "Up and down to choose, Enter to start, Esc to leave");
+        screen_end(&fb, h_res, v_res, "Up and down to choose, Enter or A to start, Esc or B to leave");
     }
 }
 
@@ -226,35 +255,21 @@ static int choose_game(const int* ids, int count) {
     }
     int selected = 0;
     show_games(ids, count, selected);
-    // The key that started the app in the launcher is not an answer.
-    vTaskDelay(pdMS_TO_TICKS(300));
-    xQueueReset(queue);
-
+    autorun_screen("games");
+    forget_keys(queue);
     for (;;) {
-        bsp_input_event_t event;
-        if (xQueueReceive(queue, &event, portMAX_DELAY) != pdTRUE) {
-            continue;
-        }
-        // One key is several events. The navigation events have all the
-        // keys of this menu, and the three space bars each have their own.
-        if (event.type != INPUT_EVENT_TYPE_NAVIGATION || !event.args_navigation.state) {
-            continue;
-        }
-        switch (event.args_navigation.key) {
-            case BSP_INPUT_NAVIGATION_KEY_UP:
+        switch (wait_for_key(queue)) {
+            case KEY_UP:
                 selected = (selected + count - 1) % count;
                 show_games(ids, count, selected);
                 break;
-            case BSP_INPUT_NAVIGATION_KEY_DOWN:
+            case KEY_DOWN:
                 selected = (selected + 1) % count;
                 show_games(ids, count, selected);
                 break;
-            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-            case BSP_INPUT_NAVIGATION_KEY_SPACE_L:
-            case BSP_INPUT_NAVIGATION_KEY_SPACE_M:
-            case BSP_INPUT_NAVIGATION_KEY_SPACE_R:
+            case KEY_START:
                 return selected;
-            case BSP_INPUT_NAVIGATION_KEY_ESC:
+            case KEY_LEAVE:
                 return -1;
             default:
                 break;
@@ -263,16 +278,7 @@ static int choose_game(const int* ids, int count) {
 }
 
 void app_main(void) {
-    const bool crashed = crashlog_pending();
-#ifdef Q_RELEASE
-    // A release build keeps no crash report: after a crash, go back to the
-    // launcher instead of starting the game again.
-    const esp_reset_reason_t reason = esp_reset_reason();
-    if (reason == ESP_RST_PANIC || reason == ESP_RST_INT_WDT || reason == ESP_RST_TASK_WDT || reason == ESP_RST_WDT) {
-        bsp_device_restart_to_launcher();
-        return;
-    }
-#endif
+    const bool crashed = tpk_crashlog_pending();
     esp_err_t res = nvs_flash_init();
     if (res == ESP_ERR_NVS_NO_FREE_PAGES || res == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         nvs_flash_erase();
@@ -292,6 +298,11 @@ void app_main(void) {
         bsp_device_restart_to_launcher();
         return;
     }
+
+    // Each game starts as loud as the launcher is.
+    audio_set_volume(tpk_audio_launcher_volume());
+    // Before the first screen: a gamepad can answer that one too.
+    usb_mouse_start();
 
     if (mount_sd_card() != ESP_OK) {
         fatal_message("No SD card found.\n\nCopy the folder baseq2 of Quake II to\n" Q_FOLDER " on the SD card.");
@@ -314,21 +325,18 @@ void app_main(void) {
         stdout = game_log;
     }
     ESP_LOGI(TAG, "Quake II for Tanmatsu starting");
-    // A crash early in start-up must not take its own report with it: write
-    // the previous one now, and get it onto the card.
-    crashlog_report();
-    crashlog_report_stall();
-    sdlog_flush();
 #endif
-
+    // After a crash or a stall this run only writes the report of it, to
+    // crash.txt (and the log).
+    tpk_crashlog_report_file(Q_DATA_DIR "/crash.txt");
     if (crashed) {
-        // This run only reports the crash of the previous one (crashlog.c).
 #ifndef Q_RELEASE
         sdlog_stop();
 #endif
         bsp_device_restart_to_launcher();
         return;
     }
+    autorun_start(Q_DATA_DIR);
 
     // The full game has pak0.pak to pak2.pak, the demo only pak0.pak.
     if (!file_exists(Q_DATA_DIR "/baseq2/pak0.pak")) {
@@ -343,29 +351,6 @@ void app_main(void) {
     int ids[GAME_COUNT];
     const int count  = find_games(ids);
     int       chosen = 0;
-#ifndef Q_RELEASE
-    char     autorun_what[128];
-    unsigned autorun_seconds = 0;
-    if (autorun_read(autorun_what, sizeof(autorun_what), &autorun_seconds)) {
-        // The game folder, then the words for the engine. The game need not
-        // be on the card: a pack's game code also plays the maps of baseq2.
-        char* rest = strchr(autorun_what, ' ');
-        if (rest != NULL) {
-            *rest++ = '\0';
-        }
-        int game = GAME_QUAKE2;
-        for (int id = 0; id < GAME_COUNT; id++) {
-            if (strcmp(autorun_what, games[id].dir) == 0) {
-                game = id;
-            }
-        }
-        q_tanmatsu_autorun(rest, autorun_seconds);
-        show_screen("Loading...", "AUTORUN");
-        sdlog_flush();
-        q_tanmatsu_start(game == GAME_QUAKE2 ? NULL : games[game].dir, fatal_message);
-        return;
-    }
-#endif
     if (count > 1) {
         chosen = choose_game(ids, count);
         if (chosen < 0) {
@@ -377,6 +362,7 @@ void app_main(void) {
         }
     }
 
+    autorun_screen(NULL);
     show_screen("Loading...", "Leave the game with the power button");
     ESP_LOGI(TAG, "Starting %s", games[ids[chosen]].title);
 #ifndef Q_RELEASE

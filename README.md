@@ -12,7 +12,8 @@ the badge's platform layer in `components/quake2/port/`, most of it from
 [tanmatsu-quake](https://github.com/annejan/tanmatsu-quake).
 
 Status: plays on the Tanmatsu, with sound effects and music, at 20 to 33
-frames a second (median 24). A level takes about 17 s to load.
+frames a second (median 24). A level takes about 17 s to load. Version 0.3.0
+adds the USB gamepad (`CHANGELOG.md`).
 
 ## Game data
 
@@ -46,24 +47,50 @@ game code of both packs is in the app: Yamagi Quake II's
 [rogue](https://github.com/yquake2/rogue)), as unchanged submodules. The
 packs play the GOG release's tracks 12 to 21, as Yamagi Quake II does.
 
-## Keys
+## Keys, gamepad and mouse
 
-| Key | In the game |
+A USB keyboard, a USB mouse and a USB gamepad in the USB-A port work, also
+when you plug them in during the game. Each part of the game works with the
+badge's keys alone and with the gamepad alone.
+
+| | Badge or USB keyboard | USB gamepad | USB mouse |
+|---|---|---|---|
+| Walk | Arrow up, down | Left stick | Wheel button forward |
+| Step aside | `,` and `.`, or right space (Alt) with an arrow | Left stick | Right button with a move |
+| Turn, look | Arrow left, right; Fn + up, down | Right stick | Move |
+| Centre the view | Fn + right (End) | R3 | |
+| Fire | Left space (Ctrl) | R2 | Left button |
+| Jump, swim up | Middle space | A or L2 | |
+| Crouch, swim down | `c` | B | |
+| Run | Shift | Push the stick to its end | |
+| Next weapon, weapon before | `/` | R1, L1 | |
+| One weapon | `1` to `0` | Up rocket launcher, down super shotgun | |
+| Inventory | Tab | Y | |
+| Choose an item | `[` and `]` | Left, right; in the inventory up, down | |
+| Use the item | Enter | X; in the inventory A too | |
+| Field computer: the orders | F1 | Back | |
+| Menu; close the inventory | Esc | Start; B closes the inventory | |
+| In a menu: choose, change | Arrow keys | D-pad or left stick | |
+| In a menu: yes | Enter, `y` at "Quit?" | A | |
+| In a menu: back, no | Esc, `n` at "Quit?" | B | |
+| In a menu: clear a key | Backspace | X | |
+
+The gamepad's names are those of an Xbox pad: A is the lowest of the four
+buttons. Every key and button can be changed in **options**, **customize
+controls**; the game calls the pad's buttons JOY1 to JOY4 and AUX1 to AUX11
+there. Your settings of an older version stay as they are: the gamepad's
+buttons are added when a gamepad is there for the first time. **invert mouse**
+is for the right stick too, and **use joystick** does nothing.
+
+Only on the badge:
+
+| Key | What |
 |---|---|
-| Arrow keys | Move and turn |
-| Left space | Fire (Ctrl) |
-| Middle space | Jump, swim up |
-| Right space | Strafe (Alt) |
-| Fn + up, down | Look up, down (Page Up, Page Down) |
-| Fn + right | Centre the view (End) |
 | Fn + F1 to F6 | F7 to F12 |
 | Fn + F | Frame rate on or off |
 | Backquote | Console |
-| Volume keys | Speaker volume |
+| Volume keys | Speaker volume; the game starts at the volume of the launcher |
 | Power button | Save the settings and go back to the launcher |
-
-A USB keyboard and a USB mouse in the USB-A port work too. Every key can be
-changed in Options, Customize controls.
 
 ## Building
 
@@ -74,13 +101,15 @@ make install DEVICE=tanmatsu         # upload over badgelink
 make run DEVICE=tanmatsu
 ```
 
-Get the submodules first: `git submodule update --init --recursive`.
+Get the submodules first: `git submodule update --init --recursive`. The app
+is built with ESP-IDF v6.1.1.
 
-A debug build can run without anyone at the badge: put `autorun.txt` in
-`/quake2` on the card, with on line 1 the game folder and more words for the
-engine, on line 2 the seconds of play. For example `rogue +map base1` and
-`40`. The app renames it to `autorun-done.txt` before the run, and goes back
-to the launcher when the time is up.
+After a crash, or when the game hangs for a minute, the next start writes
+`/quake2/crash.txt` on the card. Please add it to a bug report.
+
+`tools/host/run.sh` builds the game for a PC and plays a script with a
+made-up gamepad; a debug build on the badge plays the same scripts from
+`/quake2/autorun.txt`. `components/quake2/port/autorun.h` has the commands.
 
 ## Licence
 

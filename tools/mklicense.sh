@@ -19,8 +19,9 @@ out=metadata/LICENSE
         id=$(basename "$f" .txt)
         case "$id" in
             # LICENSE already holds the GPL version 2; Beerware is only in
-            # ESP32_QUAKE2's USB helper, which the app does not build.
-            GPL-2.0-only|GPL-2.0-or-later|Beerware) continue ;;
+            # ESP32_QUAKE2's USB helper and OFL-1.1 in the port kit's menu, which
+            # the app does not build.
+            GPL-2.0-only|GPL-2.0-or-later|Beerware|OFL-1.1) continue ;;
         esac
         printf '\n\n==============================================================================\n%s\n==============================================================================\n\n' "$id"
         cat "$f"

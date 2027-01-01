@@ -6,6 +6,9 @@
 
 #pragma once
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -32,14 +35,6 @@ extern "C" {
 // read it. Sys_Error() calls it when the game has to stop.
 void q_tanmatsu_start(const char* game, void (*show_error)(const char* message));
 
-#ifndef Q_RELEASE
-// An unattended run (main.c, Q_DATA_DIR "/autorun.txt"), set before
-// q_tanmatsu_start(): `args` are more words for the engine's command line
-// ("+map base1"), and after `seconds` of play the game leaves as by the
-// power button. The console gets "AUTORUN done" when the log is on the card.
-void q_tanmatsu_autorun(const char* args, unsigned seconds);
-#endif
-
 // Goes back to the launcher at once. Does not return.
 void q_tanmatsu_quit(void) __attribute__((noreturn));
 
@@ -62,6 +57,12 @@ void q_vid_init(void);
 
 // The frame rate in a corner of the picture, on or off (Fn+F).
 void q_vid_toggle_fps(void);
+
+// The picture that went to the panel last, for a test run (autorun.c).
+const uint16_t* q_vid_picture(void);
+
+// Once a frame: the gamepad's changes, as Quake II's keys (q2_pad.c).
+void q_pad_frame(void (*key)(int key, bool down));
 
 // Stop taking the badge's input events, so that somebody else can read
 // them (the error screen).
